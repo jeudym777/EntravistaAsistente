@@ -1,9 +1,9 @@
-/* Custom global styles - Tailwind CSS loaded via CDN */
+/* Aurum Luxury Gold & Obsidian Design System */
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
@@ -11,11 +11,135 @@
   }
 }
 
-.animate-fadeIn {
-  animation: fadeIn 0.3s ease-in-out;
+@keyframes goldShine {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
 }
 
+@keyframes subtleFloat {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-float {
+  animation: subtleFloat 3s ease-in-out infinite;
+}
+
+/* Background mesh */
+.bg-obsidian-mesh {
+  background-color: #060709;
+  background-image: 
+    radial-gradient(at 0% 0%, rgba(223, 177, 91, 0.05) 0px, transparent 50%),
+    radial-gradient(at 100% 0%, rgba(201, 150, 50, 0.04) 0px, transparent 50%),
+    radial-gradient(at 50% 100%, rgba(223, 177, 91, 0.03) 0px, transparent 60%);
+}
+
+/* Gold text gradient */
+.text-gold-gradient {
+  background: linear-gradient(135deg, #FFF6D6 0%, #F5D588 35%, #DFB15B 70%, #B88522 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.text-gold-subtle {
+  background: linear-gradient(135deg, #F9F1DC 0%, #D8BE8A 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Gold metallic button */
+.btn-gold-primary {
+  background: linear-gradient(135deg, #E8C16E 0%, #D4A340 50%, #B68322 100%);
+  color: #0B0D12;
+  font-weight: 600;
+  box-shadow: 0 4px 20px -2px rgba(212, 163, 64, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-gold-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #F2D082 0%, #DFB152 50%, #C4912B 100%);
+  box-shadow: 0 6px 28px -2px rgba(223, 177, 82, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transform: translateY(-1px);
+}
+
+.btn-gold-primary:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow: 0 2px 10px -2px rgba(212, 163, 64, 0.3);
+}
+
+.btn-gold-secondary {
+  background: rgba(223, 177, 91, 0.08);
+  border: 1px solid rgba(223, 177, 91, 0.22);
+  color: #F5EBCB;
+  transition: all 0.2s ease;
+}
+
+.btn-gold-secondary:hover:not(:disabled) {
+  background: rgba(223, 177, 91, 0.16);
+  border-color: rgba(223, 177, 91, 0.45);
+  color: #FFF9E6;
+  box-shadow: 0 0 15px -3px rgba(223, 177, 91, 0.2);
+}
+
+/* Glass panel */
+.glass-panel-luxury {
+  background: rgba(14, 17, 24, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(223, 177, 91, 0.14);
+}
+
+.glass-panel-card {
+  background: rgba(17, 20, 27, 0.65);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: all 0.25s ease;
+}
+
+.glass-panel-card:hover {
+  border-color: rgba(223, 177, 91, 0.25);
+  box-shadow: 0 8px 30px -4px rgba(0, 0, 0, 0.5);
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(6, 7, 9, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(223, 177, 91, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(223, 177, 91, 0.4);
+}
+
+/* Selection and Base */
 body {
-  background-color: #000;
-  color: #fff;
+  background-color: #060709;
+  color: #F3F4F6;
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
 }

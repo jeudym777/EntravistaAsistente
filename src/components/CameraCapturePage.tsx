@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useCamera } from '../hooks/useCamera';
 import { FILTER_PRESETS } from '../utils/imageUtils';
+import { CameraIcon, RefreshCwIcon } from './Icons';
 
 interface ImageFilters {
   brightness: number;
@@ -17,8 +18,12 @@ export default function CameraCapturePage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
   const [isMirrored, setIsMirrored] = useState(true);
+  const [showGrid, setShowGrid] = useState(false);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
+  const [isCapturing, setIsCapturing] = useState(false);
+  const [activeTab, setActiveTab] = useState<'adjust' | 'presets'>('adjust');
+
   const [filters, setFilters] = useState<ImageFilters>({
     brightness: 100,
     contrast: 100,
@@ -62,8 +67,8 @@ export default function CameraCapturePage() {
     const translatePart = zoom > 1 ? `translate(${panX}px, ${panY}px)` : '';
     return {
       filter: `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturation}%) hue-rotate(${filters.hue}deg) blur(${filters.blur}px)`,
-      transform: isMirrored 
-        ? `scaleX(-1) scale(${zoom}) ${translatePart}` 
+      transform: isMirrored
+        ? `scaleX(-1) scale(${zoom}) ${translatePart}`
         : `scale(${zoom}) ${translatePart}`,
     };
   };
@@ -72,15 +77,14 @@ export default function CameraCapturePage() {
     if (!videoRef.current || !canvasRef.current) return;
 
     try {
+      setIsCapturing(true);
       const canvas = canvasRef.current;
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
-      // Set canvas dimensions
-      canvas.width = videoRef.current.videoWidth;
-      canvas.height = videoRef.current.videoHeight;
+      canvas.width = videoRef.current.videoWidth || 1280;
+      canvas.height = videoRef.current.videoHeight || 720;
 
-      // Apply transformations
       ctx.save();
       ctx.translate(canvas.width / 2, canvas.height / 2);
 
@@ -91,32 +95,29 @@ export default function CameraCapturePage() {
       }
 
       ctx.translate(-canvas.width / 2, -canvas.height / 2);
-
-      // Draw video
       ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
 
-      // Apply filters using canvas
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       applyFiltersToCanvas(imageData, filters);
       ctx.putImageData(imageData, 0, 0);
-
       ctx.restore();
 
-      // Convert to image and download
       canvas.toBlob((blob) => {
         if (blob) {
           const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = url;
-          link.download = `capture-${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`;
+          link.download = `aurum-vision-${new Date().toISOString().replace(/[:.]/g, '-')}.jpg`;
           document.body.appendChild(link);
           link.click();
           document.body.removeChild(link);
           URL.revokeObjectURL(url);
         }
+        setIsCapturing(false);
       }, 'image/jpeg', 0.95);
     } catch (err) {
       console.error('Capture error:', err);
+      setIsCapturing(false);
       alert('Error capturando imagen');
     }
   };
@@ -129,28 +130,23 @@ export default function CameraCapturePage() {
       let g = data[i + 1];
       let b = data[i + 2];
 
-      // Exposure Time (controla la exposición general)
       r = Math.min(255, (r * filters.exposureTime) / 100);
       g = Math.min(255, (g * filters.exposureTime) / 100);
       b = Math.min(255, (b * filters.exposureTime) / 100);
 
-      // Gain (amplifica la señal)
       r = Math.min(255, (r * filters.gain) / 100);
       g = Math.min(255, (g * filters.gain) / 100);
       b = Math.min(255, (b * filters.gain) / 100);
 
-      // Brightness
       r = Math.min(255, (r * filters.brightness) / 100);
       g = Math.min(255, (g * filters.brightness) / 100);
       b = Math.min(255, (b * filters.brightness) / 100);
 
-      // Contrast
       const contrast = (filters.contrast - 100) / 100;
       r = Math.min(255, Math.max(0, r + (r - 128) * contrast));
       g = Math.min(255, Math.max(0, g + (g - 128) * contrast));
       b = Math.min(255, Math.max(0, b + (b - 128) * contrast));
 
-      // Saturation (convertir a HSL)
       const [h, s, l] = rgbToHsl(r, g, b);
       const newS = Math.min(100, (s * filters.saturation) / 100);
       const newH = (h + filters.hue) % 360;
@@ -166,7 +162,6 @@ export default function CameraCapturePage() {
     r /= 255;
     g /= 255;
     b /= 255;
-
     const max = Math.max(r, g, b);
     const min = Math.min(r, g, b);
     let h = 0;
@@ -176,7 +171,6 @@ export default function CameraCapturePage() {
     if (max !== min) {
       const d = max - min;
       s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-
       switch (max) {
         case r:
           h = (g - b) / d + (g < b ? 6 : 0);
@@ -190,7 +184,6 @@ export default function CameraCapturePage() {
       }
       h /= 6;
     }
-
     return [h * 360, s * 100, l * 100];
   };
 
@@ -198,7 +191,6 @@ export default function CameraCapturePage() {
     h = (h % 360) / 360;
     s = s / 100;
     l = l / 100;
-
     let r, g, b;
 
     if (s === 0) {
@@ -212,14 +204,12 @@ export default function CameraCapturePage() {
         if (t < 2 / 3) return p + (q - p) * (2 / 3 - t) * 6;
         return p;
       };
-
       const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
       const p = 2 * l - q;
       r = hue2rgb(p, q, h + 1 / 3);
       g = hue2rgb(p, q, h);
       b = hue2rgb(p, q, h - 1 / 3);
     }
-
     return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
   };
 
@@ -239,50 +229,75 @@ export default function CameraCapturePage() {
     const panSpeed = 20;
     switch (direction) {
       case 'up':
-        setPanY(prev => prev + panSpeed);
+        setPanY((prev) => prev + panSpeed);
         break;
       case 'down':
-        setPanY(prev => prev - panSpeed);
+        setPanY((prev) => prev - panSpeed);
         break;
       case 'left':
-        setPanX(prev => prev + panSpeed);
+        setPanX((prev) => prev + panSpeed);
         break;
       case 'right':
-        setPanX(prev => prev - panSpeed);
+        setPanX((prev) => prev - panSpeed);
         break;
     }
   };
 
-  const handleResetPan = () => {
-    setPanX(0);
-    setPanY(0);
-  };
-
   if (!isSupported) {
     return (
-      <div className="w-full h-screen flex items-center justify-center bg-black">
-        <div className="p-6 bg-red-600/10 border border-red-600/30 rounded-lg text-red-300 text-center">
-          <p className="text-lg font-semibold mb-2">📷 Cámara no soportada</p>
-          <p className="text-sm">Tu navegador no soporta acceso a la cámara</p>
+      <div className="w-full h-screen flex items-center justify-center bg-obsidian-950 p-4">
+        <div className="p-6 bg-obsidian-900 border border-gold-500/30 rounded-2xl text-center max-w-md shadow-gold-md">
+          <CameraIcon className="w-10 h-10 text-gold-400 mx-auto mb-3" />
+          <h2 className="text-lg font-bold text-gold-200 mb-1">Cámara No Disponible</h2>
+          <p className="text-xs text-gray-400">
+            Tu navegador o sistema operativo no permite el acceso directo a la cámara.
+          </p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="w-full h-screen bg-black flex flex-col overflow-hidden">
-      {/* Header */}
-      <div className="bg-gradient-to-r from-gray-900 to-black border-b border-gray-700 px-4 py-3">
-        <h1 className="text-xl font-bold text-white">📷 Captura de Cámara</h1>
-        <p className="text-xs text-gray-400 mt-1">Ajusta los filtros y captura imágenes con precisión</p>
+    <div className="w-full h-screen bg-obsidian-950 flex flex-col overflow-hidden text-gray-200 font-sans">
+      {/* Vision Studio Subheader */}
+      <div className="bg-obsidian-900/90 border-b border-white/[0.08] px-4 py-3 flex items-center justify-between backdrop-blur-md z-10">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center shadow-gold-sm">
+            <CameraIcon className="w-4 h-4 text-gold-400" />
+          </div>
+          <div>
+            <h1 className="text-sm font-bold text-gold-gradient tracking-tight">
+              Estudio de Visión & Calibración
+            </h1>
+            <p className="text-[11px] text-gray-500">
+              Ajusta iluminación, contraste y enfoque para tu entrevista
+            </p>
+          </div>
+        </div>
+
+        {/* Camera Selector */}
+        {cameras.length > 1 && (
+          <div className="flex items-center gap-2">
+            <select
+              value={selectedCameraId}
+              onChange={(e) => setSelectedCameraId(e.target.value)}
+              className="px-3 py-1.5 bg-obsidian-800 border border-gold-500/20 hover:border-gold-500/40 rounded-xl text-white text-xs focus:outline-none focus:border-gold-400 transition-colors"
+            >
+              {cameras.map((camera) => (
+                <option key={camera.deviceId} value={camera.deviceId} className="bg-obsidian-900">
+                  {camera.label || 'Cámara Externa'}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
-      {/* Main Content */}
-      <div className="flex-1 flex gap-4 p-4 overflow-hidden">
-        {/* Camera Preview Area */}
+      {/* Main Studio Deck */}
+      <div className="flex-1 flex flex-col lg:flex-row gap-4 p-3 sm:p-5 overflow-hidden">
+        {/* Left: Viewfinder Display */}
         <div className="flex-1 flex flex-col gap-3 min-w-0">
-          {/* Video Stream */}
-          <div className="flex-1 rounded-xl overflow-hidden bg-gray-900 border border-gray-700 shadow-2xl relative flex items-center justify-center group">
+          <div className="flex-1 rounded-2xl overflow-hidden bg-obsidian-900 border border-gold-500/30 shadow-2xl relative flex items-center justify-center group">
             {isEnabled && stream ? (
               <>
                 <video
@@ -292,345 +307,304 @@ export default function CameraCapturePage() {
                   className="w-full h-full object-contain"
                   style={getFilterStyle()}
                 />
-                {/* Camera Indicator */}
-                <div className="absolute top-4 right-4 flex items-center gap-2 bg-black/60 backdrop-blur-sm px-3 py-2 rounded-lg border border-green-500/30">
-                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                  <span className="text-xs font-semibold text-green-300">EN VIVO</span>
+
+                {/* Viewfinder HUD Framing */}
+                <div className="absolute top-4 left-4 w-6 h-6 border-t-2 border-l-2 border-gold-400 pointer-events-none" />
+                <div className="absolute top-4 right-4 w-6 h-6 border-t-2 border-r-2 border-gold-400 pointer-events-none" />
+                <div className="absolute bottom-4 left-4 w-6 h-6 border-b-2 border-l-2 border-gold-400 pointer-events-none" />
+                <div className="absolute bottom-4 right-4 w-6 h-6 border-b-2 border-r-2 border-gold-400 pointer-events-none" />
+
+                {/* Rule of Thirds Grid */}
+                {showGrid && (
+                  <div className="absolute inset-0 grid grid-cols-3 grid-rows-3 pointer-events-none border border-gold-500/10">
+                    <div className="border-r border-b border-gold-400/20" />
+                    <div className="border-r border-b border-gold-400/20" />
+                    <div className="border-b border-gold-400/20" />
+                    <div className="border-r border-b border-gold-400/20" />
+                    <div className="border-r border-b border-gold-400/20" />
+                    <div className="border-b border-gold-400/20" />
+                    <div className="border-r border-gold-400/20" />
+                    <div className="border-r border-gold-400/20" />
+                    <div />
+                  </div>
+                )}
+
+                {/* Live Badge */}
+                <div className="absolute top-4 left-12 flex items-center gap-2 bg-obsidian-950/80 backdrop-blur-md px-3 py-1 rounded-full border border-gold-500/30">
+                  <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse" />
+                  <span className="text-[10px] font-bold text-gold-300 uppercase tracking-widest font-mono">
+                    SENSOR ACTIVO • {zoom.toFixed(1)}X
+                  </span>
                 </div>
+
+                {/* Shutter flash animation */}
+                {isCapturing && (
+                  <div className="absolute inset-0 bg-white/40 animate-pulse pointer-events-none" />
+                )}
               </>
             ) : (
               <div className="flex flex-col items-center justify-center text-gray-500">
-                <p className="text-4xl mb-2">📷</p>
-                <p className="text-sm">Cargando cámara...</p>
+                <RefreshCwIcon className="w-8 h-8 text-gold-400 animate-spin mb-2" />
+                <p className="text-xs text-gold-300">Iniciando sensor de cámara...</p>
               </div>
             )}
           </div>
 
-          {/* Camera Selector */}
-          {cameras.length > 1 && (
-            <div className="flex gap-2">
-              <label className="text-xs font-semibold text-gray-400 flex items-center">
-                Cámara:
-              </label>
-              <select
-                value={selectedCameraId}
-                onChange={(e) => setSelectedCameraId(e.target.value)}
-                className="flex-1 px-3 py-2 bg-gray-800/60 border border-gray-700 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
-              >
-                {cameras.map((camera) => (
-                  <option key={camera.deviceId} value={camera.deviceId}>
-                    {camera.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          {/* Action Buttons */}
-          <div className="flex gap-2">
+          {/* Quick Toolbar under Viewfinder */}
+          <div className="flex items-center gap-2">
             <button
               onClick={handleCapture}
-              className="flex-1 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-700 hover:to-blue-600 text-white font-semibold py-3 rounded-lg transition-all duration-200 shadow-lg hover:shadow-blue-500/50 active:scale-95"
+              disabled={!isEnabled || isCapturing}
+              className="flex-1 btn-gold-primary py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2"
             >
-              📸 Capturar
+              <CameraIcon className="w-4 h-4" />
+              <span>{isCapturing ? 'Procesando...' : 'Capturar Imagen HD'}</span>
             </button>
+
             <button
               onClick={() => setIsMirrored(!isMirrored)}
-              className="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-white rounded-lg transition-colors border border-gray-700"
-              title="Voltear imagen"
+              className="px-3.5 py-3 bg-obsidian-850 hover:bg-obsidian-800 text-gold-300 border border-white/10 hover:border-gold-500/30 rounded-xl transition-all text-xs font-semibold flex items-center gap-1.5"
+              title="Espejo horizontal"
             >
-              🔄
+              <span>{isMirrored ? '🪞 Modo Espejo' : '📷 Normal'}</span>
+            </button>
+
+            <button
+              onClick={() => setShowGrid(!showGrid)}
+              className={`px-3.5 py-3 rounded-xl border text-xs font-semibold transition-all ${
+                showGrid
+                  ? 'bg-gold-500/20 border-gold-400 text-gold-200'
+                  : 'bg-obsidian-850 border-white/10 text-gray-400 hover:text-white'
+              }`}
+              title="Alternar cuadrícula de tercios"
+            >
+              # Guía
             </button>
           </div>
         </div>
 
-        {/* Controls Panel */}
-        <div className="w-80 bg-gray-900/50 border border-gray-700 rounded-xl p-4 overflow-y-auto max-h-full">
-          <h2 className="text-sm font-bold text-white mb-4 flex items-center gap-2">
-            ⚙️ Ajustes
-          </h2>
+        {/* Right: Studio Adjustments Drawer */}
+        <div className="w-full lg:w-80 bg-obsidian-900/80 border border-white/[0.08] rounded-2xl p-4 flex flex-col max-h-[40vh] lg:max-h-full overflow-y-auto">
+          {/* Tabs */}
+          <div className="flex border-b border-white/[0.08] pb-3 mb-4 gap-2">
+            <button
+              onClick={() => setActiveTab('adjust')}
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                activeTab === 'adjust'
+                  ? 'bg-gold-500/20 text-gold-200 border border-gold-500/30'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Ajustes Manuales
+            </button>
+            <button
+              onClick={() => setActiveTab('presets')}
+              className={`flex-1 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+                activeTab === 'presets'
+                  ? 'bg-gold-500/20 text-gold-200 border border-gold-500/30'
+                  : 'text-gray-400 hover:text-white'
+              }`}
+            >
+              Filtros Pro
+            </button>
+          </div>
 
           {error && (
-            <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-300 text-xs">
+            <div className="mb-4 p-2.5 bg-red-950/60 border border-red-500/30 rounded-xl text-red-300 text-xs">
               {error}
             </div>
           )}
 
-          {/* Zoom Control */}
-          <div className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-semibold text-gray-300">Zoom</label>
-              <span className="text-xs font-mono bg-gray-800 px-2 py-1 rounded text-blue-300">
-                {zoom.toFixed(1)}x
-              </span>
-            </div>
-            <input
-              type="range"
-              min="1"
-              max="4"
-              step="0.1"
-              value={zoom}
-              onChange={(e) => setZoom(parseFloat(e.target.value))}
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-            />
-            <div className="flex gap-2 mt-2">
-              <button
-                onClick={() => setZoom(1)}
-                className="text-xs px-2 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded transition-colors"
-              >
-                1x
-              </button>
-              <button
-                onClick={() => setZoom(2)}
-                className="text-xs px-2 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded transition-colors"
-              >
-                2x
-              </button>
-              <button
-                onClick={() => setZoom(3)}
-                className="text-xs px-2 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded transition-colors"
-              >
-                3x
-              </button>
-            </div>
-          </div>
-
-          {/* Pan Controls - Only show when zoomed in */}
-          {zoom > 1 && (
-            <div className="mb-5 p-3 bg-gray-800/50 border border-gray-700 rounded-lg">
-              <div className="flex justify-between items-center mb-3">
-                <label className="text-xs font-semibold text-gray-300">📍 Desplazar</label>
-                <button
-                  onClick={handleResetPan}
-                  className="text-xs px-2 py-1 bg-gray-700 hover:bg-gray-600 text-gray-300 rounded transition-colors"
-                >
-                  Resetear
-                </button>
-              </div>
-              {/* Arrow Buttons Grid */}
-              <div className="grid grid-cols-3 gap-2 mb-2">
-                {/* Empty cell */}
-                <div />
-                {/* Up Arrow */}
-                <button
-                  onClick={() => handlePan('up')}
-                  className="py-2 px-2 bg-blue-600/40 hover:bg-blue-600/60 text-blue-300 rounded transition-colors border border-blue-600/50 font-bold text-sm"
-                >
-                  ↑
-                </button>
-                {/* Empty cell */}
-                <div />
-                
-                {/* Left Arrow */}
-                <button
-                  onClick={() => handlePan('left')}
-                  className="py-2 px-2 bg-blue-600/40 hover:bg-blue-600/60 text-blue-300 rounded transition-colors border border-blue-600/50 font-bold text-sm"
-                >
-                  ←
-                </button>
-                {/* Center indicator */}
-                <div className="py-2 px-2 bg-gray-700/50 rounded text-center">
-                  <span className="text-xs text-gray-400">●</span>
+          {activeTab === 'adjust' ? (
+            <div className="space-y-4">
+              {/* Zoom Control */}
+              <div className="space-y-1.5">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-semibold text-gray-300">Ampliación (Zoom)</span>
+                  <span className="font-mono text-gold-300 text-[11px] font-bold">
+                    {zoom.toFixed(1)}x
+                  </span>
                 </div>
-                {/* Right Arrow */}
-                <button
-                  onClick={() => handlePan('right')}
-                  className="py-2 px-2 bg-blue-600/40 hover:bg-blue-600/60 text-blue-300 rounded transition-colors border border-blue-600/50 font-bold text-sm"
-                >
-                  →
-                </button>
-                
-                {/* Empty cell */}
-                <div />
-                {/* Down Arrow */}
-                <button
-                  onClick={() => handlePan('down')}
-                  className="py-2 px-2 bg-blue-600/40 hover:bg-blue-600/60 text-blue-300 rounded transition-colors border border-blue-600/50 font-bold text-sm"
-                >
-                  ↓
-                </button>
-                {/* Empty cell */}
-                <div />
+                <input
+                  type="range"
+                  min="1"
+                  max="4"
+                  step="0.1"
+                  value={zoom}
+                  onChange={(e) => setZoom(parseFloat(e.target.value))}
+                  className="w-full h-1.5 bg-obsidian-750 rounded-lg appearance-none cursor-pointer accent-amber-400"
+                />
+                <div className="flex gap-1.5 pt-1">
+                  {[1, 1.5, 2, 3].map((z) => (
+                    <button
+                      key={z}
+                      onClick={() => setZoom(z)}
+                      className={`flex-1 py-1 text-[11px] rounded-lg font-mono transition-colors ${
+                        zoom === z
+                          ? 'bg-gold-500 text-obsidian-950 font-bold'
+                          : 'bg-obsidian-800 text-gray-400 hover:text-white'
+                      }`}
+                    >
+                      {z}x
+                    </button>
+                  ))}
+                </div>
               </div>
-              <p className="text-xs text-gray-400 text-center">Pan: {panX}, {panY}</p>
+
+              {/* Pan Controls (When zoomed) */}
+              {zoom > 1 && (
+                <div className="p-3 bg-obsidian-850 border border-gold-500/20 rounded-xl space-y-2">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-semibold text-gold-300">Desplazamiento Óptico</span>
+                    <button
+                      onClick={() => {
+                        setPanX(0);
+                        setPanY(0);
+                      }}
+                      className="text-[10px] text-gray-400 hover:text-white"
+                    >
+                      Centrar
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-3 gap-1.5 max-w-[120px] mx-auto">
+                    <div />
+                    <button
+                      onClick={() => handlePan('up')}
+                      className="p-1.5 bg-obsidian-800 hover:bg-gold-500/20 text-gold-300 rounded text-center font-bold text-xs"
+                    >
+                      ▲
+                    </button>
+                    <div />
+                    <button
+                      onClick={() => handlePan('left')}
+                      className="p-1.5 bg-obsidian-800 hover:bg-gold-500/20 text-gold-300 rounded text-center font-bold text-xs"
+                    >
+                      ◀
+                    </button>
+                    <div className="flex items-center justify-center text-[10px] text-gray-600">●</div>
+                    <button
+                      onClick={() => handlePan('right')}
+                      className="p-1.5 bg-obsidian-800 hover:bg-gold-500/20 text-gold-300 rounded text-center font-bold text-xs"
+                    >
+                      ▶
+                    </button>
+                    <div />
+                    <button
+                      onClick={() => handlePan('down')}
+                      className="p-1.5 bg-obsidian-800 hover:bg-gold-500/20 text-gold-300 rounded text-center font-bold text-xs"
+                    >
+                      ▼
+                    </button>
+                    <div />
+                  </div>
+                </div>
+              )}
+
+              {/* Sliders Grid */}
+              <div className="space-y-3 pt-1">
+                {/* Brightness */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-gray-400">☀️ Brillo</span>
+                    <span className="font-mono text-gold-300 text-[11px]">{filters.brightness}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="200"
+                    step="5"
+                    value={filters.brightness}
+                    onChange={(e) => setFilters({ ...filters, brightness: parseInt(e.target.value) })}
+                    className="w-full h-1 bg-obsidian-750 rounded cursor-pointer accent-amber-400"
+                  />
+                </div>
+
+                {/* Contrast */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-gray-400">⚡ Contraste</span>
+                    <span className="font-mono text-gold-300 text-[11px]">{filters.contrast}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="200"
+                    step="5"
+                    value={filters.contrast}
+                    onChange={(e) => setFilters({ ...filters, contrast: parseInt(e.target.value) })}
+                    className="w-full h-1 bg-obsidian-750 rounded cursor-pointer accent-amber-400"
+                  />
+                </div>
+
+                {/* Saturation */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-gray-400">🎨 Saturación</span>
+                    <span className="font-mono text-gold-300 text-[11px]">{filters.saturation}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="0"
+                    max="200"
+                    step="5"
+                    value={filters.saturation}
+                    onChange={(e) => setFilters({ ...filters, saturation: parseInt(e.target.value) })}
+                    className="w-full h-1 bg-obsidian-750 rounded cursor-pointer accent-amber-400"
+                  />
+                </div>
+
+                {/* Exposure */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-gray-400">⏱️ Exposición</span>
+                    <span className="font-mono text-gold-300 text-[11px]">{filters.exposureTime}%</span>
+                  </div>
+                  <input
+                    type="range"
+                    min="20"
+                    max="200"
+                    step="5"
+                    value={filters.exposureTime}
+                    onChange={(e) => setFilters({ ...filters, exposureTime: parseInt(e.target.value) })}
+                    className="w-full h-1 bg-obsidian-750 rounded cursor-pointer accent-amber-400"
+                  />
+                </div>
+              </div>
+
+              <button
+                onClick={handleResetFilters}
+                className="w-full py-2 bg-obsidian-800 hover:bg-obsidian-750 text-gray-400 hover:text-white rounded-xl text-xs font-semibold transition-colors mt-2"
+              >
+                Restablecer a Valores Iniciales
+              </button>
+            </div>
+          ) : (
+            /* Presets Tab */
+            <div className="space-y-3">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-gold-400 block">
+                Filtros de Calibración
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                {FILTER_PRESETS.map((preset) => (
+                  <button
+                    key={preset.name}
+                    onClick={() => setFilters(preset.filters)}
+                    className={`p-3 rounded-xl text-left border transition-all ${
+                      JSON.stringify(filters) === JSON.stringify(preset.filters)
+                        ? 'bg-gold-500/15 border-gold-400 text-gold-200 shadow-gold-sm'
+                        : 'bg-obsidian-850/80 border-white/[0.06] hover:border-gold-500/30 text-gray-300'
+                    }`}
+                  >
+                    <div className="text-xl mb-1">{preset.icon}</div>
+                    <p className="text-xs font-bold truncate">{preset.name}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           )}
-          <div className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-semibold text-gray-300">☀️ Brillo</label>
-              <span className="text-xs font-mono bg-gray-800 px-2 py-1 rounded text-yellow-300">
-                {filters.brightness}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="200"
-              step="5"
-              value={filters.brightness}
-              onChange={(e) =>
-                setFilters({ ...filters, brightness: parseInt(e.target.value) })
-              }
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-            />
-          </div>
-
-          {/* Contrast */}
-          <div className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-semibold text-gray-300">⚡ Contraste</label>
-              <span className="text-xs font-mono bg-gray-800 px-2 py-1 rounded text-amber-300">
-                {filters.contrast}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="200"
-              step="5"
-              value={filters.contrast}
-              onChange={(e) =>
-                setFilters({ ...filters, contrast: parseInt(e.target.value) })
-              }
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-            />
-          </div>
-
-          {/* Saturation */}
-          <div className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-semibold text-gray-300">🎨 Saturación</label>
-              <span className="text-xs font-mono bg-gray-800 px-2 py-1 rounded text-green-300">
-                {filters.saturation}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="200"
-              step="5"
-              value={filters.saturation}
-              onChange={(e) =>
-                setFilters({ ...filters, saturation: parseInt(e.target.value) })
-              }
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-            />
-          </div>
-
-          {/* Hue */}
-          <div className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-semibold text-gray-300">🌈 Color</label>
-              <span className="text-xs font-mono bg-gray-800 px-2 py-1 rounded text-purple-300">
-                {filters.hue}°
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="360"
-              step="5"
-              value={filters.hue}
-              onChange={(e) => setFilters({ ...filters, hue: parseInt(e.target.value) })}
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-            />
-          </div>
-
-          {/* Blur */}
-          <div className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-semibold text-gray-300">🌫️ Desenfoque</label>
-              <span className="text-xs font-mono bg-gray-800 px-2 py-1 rounded text-cyan-300">
-                {filters.blur}px
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="10"
-              step="0.5"
-              value={filters.blur}
-              onChange={(e) => setFilters({ ...filters, blur: parseFloat(e.target.value) })}
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-            />
-          </div>
-
-          {/* Exposure Time */}
-          <div className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-semibold text-gray-300">⏱️ Exposure</label>
-              <span className="text-xs font-mono bg-gray-800 px-2 py-1 rounded text-orange-300">
-                {filters.exposureTime}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="200"
-              step="5"
-              value={filters.exposureTime}
-              onChange={(e) =>
-                setFilters({ ...filters, exposureTime: parseInt(e.target.value) })
-              }
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-            />
-            <p className="text-xs text-gray-500 mt-1">Controla la exposición de la cámara</p>
-          </div>
-
-          {/* Gain */}
-          <div className="mb-5">
-            <div className="flex justify-between items-center mb-2">
-              <label className="text-xs font-semibold text-gray-300">📈 Gain</label>
-              <span className="text-xs font-mono bg-gray-800 px-2 py-1 rounded text-red-300">
-                {filters.gain}%
-              </span>
-            </div>
-            <input
-              type="range"
-              min="0"
-              max="200"
-              step="5"
-              value={filters.gain}
-              onChange={(e) =>
-                setFilters({ ...filters, gain: parseInt(e.target.value) })
-              }
-              className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
-            />
-            <p className="text-xs text-gray-500 mt-1">Amplifica la señal de la cámara</p>
-          </div>
-
-          {/* Filter Presets */}
-          <div className="mb-5">
-            <label className="text-xs font-semibold text-gray-300 block mb-3">✨ Presets</label>
-            <div className="grid grid-cols-2 gap-2">
-              {FILTER_PRESETS.map((preset) => (
-                <button
-                  key={preset.name}
-                  onClick={() => setFilters(preset.filters)}
-                  className={`py-2 px-2 rounded-lg text-xs font-semibold transition-all border ${
-                    JSON.stringify(filters) === JSON.stringify(preset.filters)
-                      ? 'bg-blue-600/40 border-blue-500 text-blue-300'
-                      : 'bg-gray-800 border-gray-700 text-gray-300 hover:border-gray-600'
-                  }`}
-                >
-                  <div className="text-lg mb-1">{preset.icon}</div>
-                  {preset.name}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Reset Button */}
-          <button
-            onClick={handleResetFilters}
-            className="w-full py-2 px-3 bg-gray-800 hover:bg-gray-700 text-gray-300 hover:text-white text-xs font-semibold rounded-lg transition-colors border border-gray-700 mt-6"
-          >
-            🔄 Restablecer Filtros
-          </button>
         </div>
       </div>
 
-      {/* Hidden Canvas */}
       <canvas ref={canvasRef} style={{ display: 'none' }} />
     </div>
   );

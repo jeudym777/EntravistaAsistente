@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import type { InterviewState } from '../types/index';
+import { DownloadIcon, UploadIcon, XIcon, CheckIcon, TrashIcon } from './Icons';
 
 interface Preset extends InterviewState {
   presetName: string;
@@ -42,7 +43,7 @@ export default function PresetManager({
   // Create new preset from current state
   const handleSavePreset = () => {
     if (!presetName.trim()) {
-      alert('Please enter a preset name');
+      alert('Ingresa un nombre para el preset');
       return;
     }
 
@@ -62,7 +63,6 @@ export default function PresetManager({
 
     setPresetName('');
     setShowForm(false);
-    alert(`✅ Preset "${presetName}" saved!`);
   };
 
   // Load preset and mark as editing
@@ -96,22 +96,24 @@ export default function PresetManager({
       p.presetName === editingPresetName ? updatedPreset : p
     );
     savePresetsToStorage(updated);
-    alert(`✅ Preset "${editingPresetName}" updated!`);
     setEditingPresetName(null);
   };
 
   // Delete preset
   const handleDeletePreset = (name: string) => {
-    if (confirm(`Delete preset "${name}"?`)) {
+    if (confirm(`¿Eliminar preset "${name}"?`)) {
       const updated = presets.filter((p) => p.presetName !== name);
       savePresetsToStorage(updated);
+      if (editingPresetName === name) {
+        setEditingPresetName(null);
+      }
     }
   };
 
   // Export presets to CSV
   const handleExportCSV = () => {
     if (presets.length === 0) {
-      alert('No presets to export');
+      alert('No hay presets para exportar');
       return;
     }
 
@@ -144,14 +146,12 @@ export default function PresetManager({
     const url = URL.createObjectURL(blob);
 
     link.setAttribute('href', url);
-    link.setAttribute('download', `interview-presets-${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `aurum-presets-${new Date().toISOString().split('T')[0]}.csv`);
     link.style.visibility = 'hidden';
 
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-
-    alert('✅ Presets exported to CSV');
   };
 
   // Import presets from CSV
@@ -166,19 +166,17 @@ export default function PresetManager({
         const importedPresets = parseCSV(csv);
 
         if (importedPresets.length === 0) {
-          alert('No valid presets found in CSV');
+          alert('No se encontraron presets válidos en el archivo CSV');
           return;
         }
 
-        // Merge with existing, replacing duplicates by name
         const merged = presets.filter(
           (p) => !importedPresets.some((ip) => ip.presetName === p.presetName)
         );
         savePresetsToStorage([...merged, ...importedPresets]);
-
-        alert(`✅ Imported ${importedPresets.length} preset(s)`);
+        alert(`✅ Se importaron ${importedPresets.length} preset(s)`);
       } catch (error) {
-        alert(`❌ Error importing CSV: ${error}`);
+        alert(`❌ Error al importar CSV: ${error}`);
       }
     };
 
@@ -187,17 +185,23 @@ export default function PresetManager({
   };
 
   return (
-    <div className="space-y-2 md:space-y-3">
+    <div className="space-y-3">
+      {/* Header with Export/Import */}
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide">🎯 Presets</p>
-        <div className="flex gap-1 md:gap-1.5">
+        <div>
+          <span className="text-[11px] font-bold uppercase tracking-wider text-gold-400">
+            Perfiles & Presets Guardados
+          </span>
+          <p className="text-[11px] text-gray-500">Alterna rápidamente entre roles o empresas</p>
+        </div>
+        <div className="flex items-center gap-1">
           <button
             onClick={handleExportCSV}
             disabled={presets.length === 0}
-            className="p-1.5 md:p-2 bg-green-600/15 border border-green-600/40 hover:border-green-600/60 hover:bg-green-600/20 disabled:opacity-40 disabled:cursor-not-allowed text-green-400 rounded-lg text-xs md:text-sm transition-all duration-200"
-            title="Export presets as CSV"
+            className="p-1.5 rounded-lg text-gold-400 hover:text-gold-200 bg-gold-500/10 hover:bg-gold-500/20 border border-gold-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            title="Exportar presets a CSV"
           >
-            📥
+            <DownloadIcon className="w-3.5 h-3.5" />
           </button>
           <label className="cursor-pointer">
             <input
@@ -206,105 +210,124 @@ export default function PresetManager({
               onChange={handleImportCSV}
               className="hidden"
             />
-            <span className="p-1.5 md:p-2 bg-purple-600/15 border border-purple-600/40 hover:border-purple-600/60 hover:bg-purple-600/20 text-purple-400 rounded-lg text-xs md:text-sm transition-all duration-200 inline-block">
-              📤
+            <span className="p-1.5 rounded-lg text-gold-400 hover:text-gold-200 bg-gold-500/10 hover:bg-gold-500/20 border border-gold-500/20 transition-all inline-flex items-center" title="Importar presets desde CSV">
+              <UploadIcon className="w-3.5 h-3.5" />
             </span>
           </label>
         </div>
       </div>
 
-      {/* Edit or Save Form */}
+      {/* Editing State Banner */}
       {editingPresetName ? (
-        <div className="p-3 bg-yellow-600/10 border border-yellow-600/30 rounded-lg space-y-2">
-          <p className="text-yellow-300 text-xs font-semibold">✏️ Editing: <span className="font-bold">{editingPresetName}</span></p>
+        <div className="p-3 bg-obsidian-850 border border-gold-500/30 rounded-xl space-y-2 animate-fadeIn shadow-gold-sm">
+          <div className="flex items-center justify-between text-xs">
+            <span className="text-gray-400">Modificando preset:</span>
+            <span className="text-gold-300 font-bold">{editingPresetName}</span>
+          </div>
           <div className="flex gap-2">
             <button
               onClick={handleUpdatePreset}
-              className="flex-1 px-3 py-2 bg-gradient-to-r from-yellow-600 to-yellow-700 hover:from-yellow-500 hover:to-yellow-600 text-white rounded-lg text-xs font-semibold transition-all duration-200"
+              className="flex-1 py-1.5 px-3 bg-gradient-to-r from-gold-500 to-amber-600 hover:from-gold-400 hover:to-amber-500 text-obsidian-950 font-semibold text-xs rounded-lg transition-all shadow-sm"
             >
-              💾 Update
+              Guardar Cambios
             </button>
             <button
               onClick={() => setEditingPresetName(null)}
-              className="px-3 py-2 bg-gray-700/30 hover:bg-gray-700/50 text-gray-400 rounded-lg transition-all duration-200"
+              className="px-2.5 py-1.5 bg-obsidian-800 hover:bg-obsidian-750 text-gray-400 hover:text-white rounded-lg text-xs transition-colors"
             >
-              ✕
+              <XIcon className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       ) : showForm ? (
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={presetName}
-            onChange={(e) => setPresetName(e.target.value)}
-            placeholder="Preset name..."
-            className="flex-1 px-3 py-2 bg-gray-700/40 border border-gray-600/40 hover:border-gray-600/60 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all duration-200"
-            onKeyPress={(e) => e.key === 'Enter' && handleSavePreset()}
-            autoFocus
-          />
-          <button
-            onClick={handleSavePreset}
-            className="px-3 py-2 bg-green-600/20 border border-green-600/50 hover:bg-green-600/30 text-green-400 rounded-lg text-sm font-semibold transition-all duration-200"
-          >
-            ✓
-          </button>
-          <button
-            onClick={() => {
-              setShowForm(false);
-              setPresetName('');
-            }}
-            className="px-3 py-2 bg-gray-700/30 hover:bg-gray-700/50 text-gray-400 rounded-lg transition-all duration-200"
-          >
-            ✕
-          </button>
+        <div className="p-2.5 bg-obsidian-850 border border-gold-500/30 rounded-xl space-y-2 animate-fadeIn">
+          <label className="block text-[11px] font-semibold text-gold-300">
+            Nombre del nuevo Preset:
+          </label>
+          <div className="flex gap-1.5">
+            <input
+              type="text"
+              value={presetName}
+              onChange={(e) => setPresetName(e.target.value)}
+              placeholder="Ej: Senior ML Engineer First Factory..."
+              className="flex-1 px-3 py-1.5 bg-obsidian-900 border border-gold-500/30 rounded-lg text-xs text-white placeholder-gray-500 focus:outline-none focus:border-gold-400"
+              onKeyDown={(e) => e.key === 'Enter' && handleSavePreset()}
+              autoFocus
+            />
+            <button
+              onClick={handleSavePreset}
+              className="px-3 py-1.5 bg-gold-500 hover:bg-gold-400 text-obsidian-950 font-bold rounded-lg text-xs transition-colors flex items-center gap-1"
+            >
+              <CheckIcon className="w-3.5 h-3.5" />
+            </button>
+            <button
+              onClick={() => {
+                setShowForm(false);
+                setPresetName('');
+              }}
+              className="px-2.5 py-1.5 bg-obsidian-800 hover:bg-obsidian-750 text-gray-400 rounded-lg text-xs"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       ) : (
         <button
           onClick={() => setShowForm(true)}
-          className="w-full px-3 py-2 bg-blue-600/15 border border-blue-600/40 hover:border-blue-600/60 hover:bg-blue-600/20 text-blue-400 rounded-lg text-sm font-semibold transition-all duration-200"
+          className="w-full py-2 px-3 bg-gold-500/10 hover:bg-gold-500/15 border border-gold-500/30 hover:border-gold-400/50 text-gold-300 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-2 group"
         >
-          💾 Save Current Config
+          <span className="text-gold-400 font-bold">+</span>
+          <span>Guardar Configuración Actual como Preset</span>
         </button>
       )}
 
-      {/* Presets List */}
-      {presets.length > 0 && (
-        <div className="space-y-1.5">
-          <p className="text-xs text-gray-500 font-medium">Saved presets:</p>
-          <div className="space-y-1 max-h-48 overflow-y-auto">
-            {presets.map((preset) => (
+      {/* Preset List */}
+      {presets.length > 0 ? (
+        <div className="space-y-1.5 max-h-44 overflow-y-auto pr-0.5">
+          {presets.map((preset) => {
+            const isCurrent = editingPresetName === preset.presetName;
+            return (
               <div
                 key={preset.presetName}
-                className={`flex items-center gap-2 p-2 rounded-lg text-xs transition-all duration-200 group cursor-pointer ${
-                  editingPresetName === preset.presetName
-                    ? 'bg-yellow-600/15 border border-yellow-600/40'
-                    : 'bg-gray-700/20 border border-gray-600/30 hover:border-gray-600/60 hover:bg-gray-700/30'
+                className={`flex items-center justify-between p-2 rounded-xl text-xs transition-all group border ${
+                  isCurrent
+                    ? 'bg-gold-500/15 border-gold-400 text-gold-200 shadow-gold-sm'
+                    : 'bg-obsidian-850/80 border-white/[0.06] hover:border-gold-500/30 text-gray-300 hover:bg-obsidian-800'
                 }`}
               >
                 <button
                   onClick={() => handleLoadPreset(preset)}
-                  className={`flex-1 text-left px-2 py-1 truncate font-medium transition-colors duration-200 ${
-                    editingPresetName === preset.presetName
-                      ? 'text-yellow-300'
-                      : 'text-gray-300 hover:text-blue-400'
-                  }`}
-                  title={preset.presetName}
+                  className="flex-1 text-left min-w-0 pr-2"
                 >
-                  {preset.presetName}
+                  <p className="font-semibold truncate text-xs text-gold-200 group-hover:text-gold-100">
+                    {preset.presetName}
+                  </p>
+                  <div className="flex items-center gap-2 mt-0.5 text-[10px] text-gray-400">
+                    <span className="uppercase">{preset.language}</span>
+                    <span>•</span>
+                    <span>{preset.wordLimit} palabras</span>
+                    <span>•</span>
+                    <span className="font-mono text-gold-400/80">{preset.model || 'gpt-4o-mini'}</span>
+                  </div>
                 </button>
-                <button
-                  onClick={() => handleDeletePreset(preset.presetName)}
-                  className={`px-2 py-1 text-gray-500 hover:text-red-400 transition-all duration-200 opacity-0 group-hover:opacity-100 ${
-                    editingPresetName === preset.presetName ? 'opacity-100' : ''
-                  }`}
-                  title="Delete preset"
-                >
-                  ✕
-                </button>
+
+                <div className="flex items-center gap-1 opacity-70 group-hover:opacity-100 transition-opacity">
+                  <button
+                    onClick={() => handleDeletePreset(preset.presetName)}
+                    className="p-1 text-gray-500 hover:text-red-400 rounded hover:bg-red-500/10 transition-colors"
+                    title="Eliminar preset"
+                  >
+                    <TrashIcon className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="text-center py-3 px-2 border border-dashed border-white/10 rounded-xl bg-obsidian-900/40">
+          <p className="text-[11px] text-gray-500">No hay presets guardados aún.</p>
+          <p className="text-[10px] text-gray-600 mt-0.5">Guarda tu CV y puesto para alternar con 1 clic.</p>
         </div>
       )}
     </div>
@@ -314,10 +337,8 @@ export default function PresetManager({
 // Robust CSV parser that handles multiline fields and quoted values
 function parseCSV(csvText: string): Preset[] {
   const lines = csvText.split('\n');
-  
   if (lines.length < 2) return [];
 
-  // Skip header
   const dataLines = lines.slice(1);
   const presets: Preset[] = [];
   let i = 0;
@@ -340,7 +361,6 @@ function parseCSV(csvText: string): Preset[] {
         extraInstructions: row.values[6]?.trim() || '',
       };
       
-      // Only add if has a name
       if (preset.presetName && preset.presetName !== 'Unnamed') {
         presets.push(preset);
       }
@@ -351,7 +371,6 @@ function parseCSV(csvText: string): Preset[] {
   return presets;
 }
 
-// Parse a single CSV row, handling multiline quoted fields
 function parseCSVRow(
   lines: string[],
   startLine: number
@@ -362,7 +381,6 @@ function parseCSVRow(
 
   while (line < lines.length) {
     const currentLine = lines[line];
-    
     if (!currentLine) {
       line++;
       continue;
@@ -370,11 +388,10 @@ function parseCSVRow(
 
     row += (row ? '\n' : '') + currentLine;
 
-    // Check if we have unclosed quotes
     for (let i = 0; i < currentLine.length; i++) {
       if (currentLine[i] === '"' && (i === 0 || currentLine[i - 1] !== '\\')) {
         if (inQuotes && currentLine[i + 1] === '"') {
-          i++; // Skip escaped quote
+          i++;
         } else {
           inQuotes = !inQuotes;
         }
@@ -382,8 +399,6 @@ function parseCSVRow(
     }
 
     line++;
-
-    // If quotes are closed, we have a complete row
     if (!inQuotes) break;
   }
 
@@ -391,7 +406,6 @@ function parseCSVRow(
   return { values, nextLine: line };
 }
 
-// Parse a CSV line into fields
 function parseCSVLine(line: string): string[] {
   const result: string[] = [];
   let current = '';
@@ -404,7 +418,7 @@ function parseCSVLine(line: string): string[] {
     if (char === '"') {
       if (inQuotes && nextChar === '"') {
         current += '"';
-        i++; // Skip next quote
+        i++;
       } else {
         inQuotes = !inQuotes;
       }
@@ -420,7 +434,6 @@ function parseCSVLine(line: string): string[] {
   return result;
 }
 
-// Remove surrounding quotes from a string
 function stripQuotes(str: string): string {
   if (str.startsWith('"') && str.endsWith('"')) {
     return str.slice(1, -1).replace(/""/g, '"');

@@ -1,14 +1,84 @@
 <!doctype html>
-<html lang="en">
+<html lang="es" class="dark">
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Interview Copilot</title>
-    <!-- Tailwind CSS CDN -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Aurum AI • Copiloto de Entrevistas Ejecutivas</title>
+    <meta name="description" content="Copiloto inteligente para preparación de entrevistas con respuestas de alta precisión en tiempo real." />
+    
+    <!-- Google Fonts: Plus Jakarta Sans & Outfit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    
+    <!-- Tailwind CSS CDN with Custom Theme Config -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+              display: ['"Outfit"', '"Plus Jakarta Sans"', 'sans-serif'],
+            },
+            colors: {
+              obsidian: {
+                950: '#060709',
+                900: '#0B0D12',
+                850: '#11141B',
+                800: '#171B24',
+                750: '#1E232E',
+                700: '#262D3B',
+                600: '#384255',
+              },
+              gold: {
+                50: '#FDFCF7',
+                100: '#FBF7EA',
+                200: '#F5EBCB',
+                300: '#ECCB92',
+                400: '#DFB15B',
+                500: '#C99632',
+                600: '#AB7B22',
+                700: '#875E19',
+                800: '#644413',
+                900: '#432D0C',
+              },
+              champagne: {
+                100: '#FFFDF5',
+                200: '#FDF8E8',
+                300: '#F9EFD2',
+                400: '#F1E0B3',
+                500: '#E2CA8E',
+              }
+            },
+            boxShadow: {
+              'gold-sm': '0 0 15px -3px rgba(223, 177, 91, 0.2)',
+              'gold-md': '0 0 25px -4px rgba(223, 177, 91, 0.28)',
+              'gold-lg': '0 0 40px -5px rgba(223, 177, 91, 0.38)',
+              'obsidian-card': '0 12px 36px -4px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(223, 177, 91, 0.1)',
+            },
+            keyframes: {
+              shimmer: {
+                '0%': { backgroundPosition: '-200% 0' },
+                '100%': { backgroundPosition: '200% 0' },
+              },
+              pulseGlow: {
+                '0%, 100%': { opacity: '0.6', transform: 'scale(1)' },
+                '50%': { opacity: '1', transform: 'scale(1.05)' },
+              }
+            },
+            animation: {
+              shimmer: 'shimmer 3s ease-in-out infinite',
+              pulseGlow: 'pulseGlow 2.5s ease-in-out infinite',
+            }
+          }
+        }
+      }
+    </script>
   </head>
-  <body>
+  <body class="bg-[#060709] text-gray-100 font-sans antialiased selection:bg-amber-500/30 selection:text-amber-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

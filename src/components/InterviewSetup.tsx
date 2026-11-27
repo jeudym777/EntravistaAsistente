@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { InterviewState } from '../types/index';
 import CameraPanel from './CameraPanel';
 import PresetManager from './PresetManager';
+import { UserIcon, BriefcaseIcon, BotIcon, SlidersIcon, CameraIcon } from './Icons';
 
 const DEFAULT_CANDIDATE_PROFILE = `YEUDI MARTÍNEZ SÁNCHEZ
 Computer Engineer
@@ -92,10 +93,14 @@ interface InterviewSetupProps {
   onStateChange: (state: Partial<InterviewState>) => void;
 }
 
+type SetupTab = 'profile' | 'model' | 'presets' | 'camera';
+
 export default function InterviewSetup({
   state,
   onStateChange,
 }: InterviewSetupProps) {
+  const [activeTab, setActiveTab] = useState<SetupTab>('profile');
+
   useEffect(() => {
     if (!state.candidateProfile || state.candidateProfile.trim() === '') {
       onStateChange({ candidateProfile: DEFAULT_CANDIDATE_PROFILE });
@@ -107,119 +112,260 @@ export default function InterviewSetup({
       onStateChange({ extraInstructions: DEFAULT_EXTRA_INSTRUCTIONS });
     }
   }, []);
+
+  const models: Array<{
+    id: 'gpt-4o' | 'gpt-4o-mini' | 'gpt-4-turbo';
+    name: string;
+    badge: string;
+    desc: string;
+    speed: string;
+  }> = [
+    {
+      id: 'gpt-4o-mini',
+      name: 'GPT-4o Mini',
+      badge: 'Recomendado',
+      desc: 'Máxima velocidad y excelente precisión para respuestas en vivo.',
+      speed: 'Ultra Rápido',
+    },
+    {
+      id: 'gpt-4o',
+      name: 'GPT-4o Omnimodal',
+      badge: 'Máximo Razonamiento',
+      desc: 'Superior comprensión de diagramas técnicos, código y visión compleja.',
+      speed: 'Balanceado',
+    },
+    {
+      id: 'gpt-4-turbo',
+      name: 'GPT-4 Turbo',
+      badge: 'Legacy Pro',
+      desc: 'Respuestas extensas y alta fidelidad en arquitectura de software.',
+      speed: 'Rápido',
+    },
+  ];
+
   return (
-    <div className="space-y-4 md:space-y-6 bg-gradient-to-b from-gray-900 to-gray-900/80">
-      <h2 className="text-lg md:text-xl font-bold bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent">
-        Configuration
-      </h2>
-
-      {/* Language Selector */}
-      <div>
-        <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wide">
-          🌐 Language
-        </label>
-        <select
-          value={state.language}
-          onChange={(e) =>
-            onStateChange({ language: e.target.value as 'en' | 'es' })
-          }
-          className="w-full px-3 py-2 bg-gray-700/40 border border-gray-600/40 hover:border-gray-600/60 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all duration-200"
+    <div className="space-y-4">
+      {/* Setup Luxury Tabs Header */}
+      <div className="flex border-b border-white/[0.08] p-1 bg-obsidian-900/80 rounded-xl">
+        <button
+          onClick={() => setActiveTab('profile')}
+          className={`flex-1 py-2 px-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+            activeTab === 'profile'
+              ? 'bg-gold-500/20 text-gold-200 border border-gold-500/40 shadow-sm'
+              : 'text-gray-400 hover:text-gray-200 hover:bg-white/[0.02]'
+          }`}
         >
-          <option value="en">🇺🇸 English</option>
-          <option value="es">🇪🇸 Español</option>
-        </select>
-      </div>
+          <UserIcon className="w-3.5 h-3.5" />
+          <span>Perfil & Rol</span>
+        </button>
 
-      {/* AI Model Selector */}
-      <div>
-        <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wide">
-          🤖 GPT Model
-        </label>
-        <select
-          value={state.model || 'gpt-4o-mini'}
-          onChange={(e) =>
-            onStateChange({ model: e.target.value as 'gpt-4o' | 'gpt-4o-mini' | 'gpt-4-turbo' })
-          }
-          className="w-full px-3 py-2 bg-gray-700/40 border border-gray-600/40 hover:border-gray-600/60 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all duration-200"
+        <button
+          onClick={() => setActiveTab('model')}
+          className={`flex-1 py-2 px-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+            activeTab === 'model'
+              ? 'bg-gold-500/20 text-gold-200 border border-gold-500/40 shadow-sm'
+              : 'text-gray-400 hover:text-gray-200 hover:bg-white/[0.02]'
+          }`}
         >
-          <option value="gpt-4o">⚡ GPT-4o (Best Quality, Slower)</option>
-          <option value="gpt-4o-mini">⚖️ GPT-4o Mini (Balanced - Default)</option>
-          <option value="gpt-4-turbo">🚀 GPT-4 Turbo (Faster, Good Quality)</option>
-        </select>
-        <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">
-          <span className="block">• <strong>GPT-4o:</strong> Superior image/PDF understanding, better reasoning (slower/expensive)</span>
-          <span className="block">• <strong>GPT-4o Mini:</strong> Great balance of speed and quality (recommended)</span>
-          <span className="block">• <strong>GPT-4 Turbo:</strong> Fast responses, good for most interviews</span>
-        </p>
+          <BotIcon className="w-3.5 h-3.5" />
+          <span>Modelo IA</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('presets')}
+          className={`flex-1 py-2 px-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+            activeTab === 'presets'
+              ? 'bg-gold-500/20 text-gold-200 border border-gold-500/40 shadow-sm'
+              : 'text-gray-400 hover:text-gray-200 hover:bg-white/[0.02]'
+          }`}
+        >
+          <SlidersIcon className="w-3.5 h-3.5" />
+          <span>Presets</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('camera')}
+          className={`flex-1 py-2 px-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all ${
+            activeTab === 'camera'
+              ? 'bg-gold-500/20 text-gold-200 border border-gold-500/40 shadow-sm'
+              : 'text-gray-400 hover:text-gray-200 hover:bg-white/[0.02]'
+          }`}
+        >
+          <CameraIcon className="w-3.5 h-3.5" />
+          <span>Cámara</span>
+        </button>
       </div>
 
-      {/* Word Limit */}
-      <div>
-        <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wide">
-          📝 Word Limit
-        </label>
-        <input
-          type="number"
-          min="50"
-          max="500"
-          value={state.wordLimit}
-          onChange={(e) => onStateChange({ wordLimit: parseInt(e.target.value) })}
-          className="w-full px-3 py-2 bg-gray-700/40 border border-gray-600/40 hover:border-gray-600/60 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all duration-200"
-        />
-        <p className="text-xs text-gray-500 mt-1">Target: {state.wordLimit} words per answer</p>
-      </div>
+      {/* Tab 1: Profile & Job */}
+      {activeTab === 'profile' && (
+        <div className="space-y-4 animate-fadeIn">
+          {/* Candidate Profile */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-gold-300 uppercase tracking-wider flex items-center gap-1.5">
+                <UserIcon className="w-3.5 h-3.5 text-gold-400" />
+                Perfil del Candidato (CV)
+              </label>
+              <span className="text-[10px] text-gray-500 font-mono">
+                {state.candidateProfile.length} caracteres
+              </span>
+            </div>
+            <textarea
+              value={state.candidateProfile}
+              onChange={(e) => onStateChange({ candidateProfile: e.target.value })}
+              placeholder="Tu CV, logros, proyectos principales, stack tecnológico..."
+              className="w-full h-32 px-3 py-2 bg-obsidian-900 border border-white/10 hover:border-gold-500/30 focus:border-gold-400 rounded-xl text-white placeholder-gray-500 text-xs focus:outline-none focus:ring-1 focus:ring-gold-500/30 transition-all resize-none leading-relaxed"
+            />
+          </div>
 
-      {/* Preset Manager */}
-      <div className="border-t border-gray-700/50 pt-4">
-        <PresetManager state={state} onStateChange={onStateChange} />
-      </div>
+          {/* Job Description */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-gold-300 uppercase tracking-wider flex items-center gap-1.5">
+                <BriefcaseIcon className="w-3.5 h-3.5 text-gold-400" />
+                Descripción del Puesto
+              </label>
+              <span className="text-[10px] text-gray-500 font-mono">
+                {state.jobDescription.length} caracteres
+              </span>
+            </div>
+            <textarea
+              value={state.jobDescription}
+              onChange={(e) => onStateChange({ jobDescription: e.target.value })}
+              placeholder="Requisitos de la vacante, responsabilidades, tecnologías esperadas..."
+              className="w-full h-32 px-3 py-2 bg-obsidian-900 border border-white/10 hover:border-gold-500/30 focus:border-gold-400 rounded-xl text-white placeholder-gray-500 text-xs focus:outline-none focus:ring-1 focus:ring-gold-500/30 transition-all resize-none leading-relaxed"
+            />
+          </div>
 
-      {/* Candidate Profile */}
-      <div>
-        <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wide">
-          👤 Candidate Profile
-        </label>
-        <textarea
-          value={state.candidateProfile}
-          onChange={(e) => onStateChange({ candidateProfile: e.target.value })}
-          placeholder="Your CV, skills, experience, education, projects..."
-          className="w-full h-20 md:h-24 px-3 py-2 bg-gray-700/40 border border-gray-600/40 hover:border-gray-600/60 rounded-lg text-white placeholder-gray-500/70 text-xs md:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all duration-200 resize-none"
-        />
-      </div>
+          {/* Language Selector */}
+          <div className="p-3 bg-obsidian-850/80 border border-white/[0.06] rounded-xl flex items-center justify-between">
+            <div>
+              <span className="text-xs font-semibold text-gray-300">Idioma de Respuesta</span>
+              <p className="text-[11px] text-gray-500">Idioma en que el copiloto generará las respuestas</p>
+            </div>
+            <div className="flex gap-1 bg-obsidian-900 p-1 rounded-lg border border-white/10">
+              <button
+                type="button"
+                onClick={() => onStateChange({ language: 'en' })}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
+                  state.language === 'en'
+                    ? 'bg-gold-500 text-obsidian-950 shadow-sm'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                🇺🇸 English
+              </button>
+              <button
+                type="button"
+                onClick={() => onStateChange({ language: 'es' })}
+                className={`px-3 py-1 text-xs font-semibold rounded-md transition-all ${
+                  state.language === 'es'
+                    ? 'bg-gold-500 text-obsidian-950 shadow-sm'
+                    : 'text-gray-400 hover:text-white'
+                }`}
+              >
+                🇪🇸 Español
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
-      {/* Job Description */}
-      <div>
-        <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wide">
-          💼 Job Description
-        </label>
-        <textarea
-          value={state.jobDescription}
-          onChange={(e) => onStateChange({ jobDescription: e.target.value })}
-          placeholder="Position details, responsibilities, requirements..."
-          className="w-full h-20 md:h-24 px-3 py-2 bg-gray-700/40 border border-gray-600/40 hover:border-gray-600/60 rounded-lg text-white placeholder-gray-500/70 text-xs md:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all duration-200 resize-none"
-        />
-      </div>
+      {/* Tab 2: Model & IA Settings */}
+      {activeTab === 'model' && (
+        <div className="space-y-4 animate-fadeIn">
+          {/* Model Cards Selection */}
+          <div className="space-y-2">
+            <label className="text-[11px] font-bold text-gold-300 uppercase tracking-wider block">
+              Motor de Inteligencia Artificial
+            </label>
+            <div className="space-y-2">
+              {models.map((m) => {
+                const isSelected = (state.model || 'gpt-4o-mini') === m.id;
+                return (
+                  <div
+                    key={m.id}
+                    onClick={() => onStateChange({ model: m.id })}
+                    className={`p-3 rounded-xl border cursor-pointer transition-all ${
+                      isSelected
+                        ? 'bg-gold-500/10 border-gold-400 shadow-gold-sm'
+                        : 'bg-obsidian-850/70 border-white/[0.06] hover:border-gold-500/30'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center gap-2">
+                        <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center ${
+                          isSelected ? 'border-gold-400 bg-gold-500' : 'border-gray-600'
+                        }`}>
+                          {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-obsidian-950" />}
+                        </span>
+                        <span className="text-xs font-bold text-white">{m.name}</span>
+                      </div>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full font-semibold bg-gold-500/15 text-gold-300 border border-gold-500/30">
+                        {m.badge}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-gray-400 pl-5">{m.desc}</p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
 
-      {/* Extra Instructions */}
-      <div>
-        <label className="block text-xs font-semibold text-gray-400 mb-2 uppercase tracking-wide">
-          ⚡ Extra Instructions
-        </label>
-        <textarea
-          value={state.extraInstructions}
-          onChange={(e) =>
-            onStateChange({ extraInstructions: e.target.value })
-          }
-          placeholder="Interview tips, tone, language level, format preferences..."
-          className="w-full h-16 md:h-20 px-3 py-2 bg-gray-700/40 border border-gray-600/40 hover:border-gray-600/60 rounded-lg text-white placeholder-gray-500/70 text-xs md:text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all duration-200 resize-none"
-        />
-      </div>
+          {/* Word Limit Slider */}
+          <div className="p-3 bg-obsidian-850/80 border border-white/[0.06] rounded-xl space-y-2">
+            <div className="flex items-center justify-between">
+              <label className="text-[11px] font-bold text-gold-300 uppercase tracking-wider">
+                Límite de Palabras por Respuesta
+              </label>
+              <span className="font-mono text-xs font-bold text-gold-300 px-2 py-0.5 bg-obsidian-900 rounded border border-gold-500/20">
+                {state.wordLimit} palabras
+              </span>
+            </div>
+            <input
+              type="range"
+              min="60"
+              max="400"
+              step="10"
+              value={state.wordLimit}
+              onChange={(e) => onStateChange({ wordLimit: parseInt(e.target.value) })}
+              className="w-full h-1.5 bg-obsidian-750 rounded-lg appearance-none cursor-pointer accent-amber-400"
+            />
+            <div className="flex justify-between text-[10px] text-gray-500">
+              <span>Conciso (60)</span>
+              <span>Recomendado (120-160)</span>
+              <span>Extenso (400)</span>
+            </div>
+          </div>
 
-      {/* Camera Panel */}
-      <div className="border-t border-gray-700/50 pt-4">
-        <p className="text-xs font-semibold text-gray-400 mb-3 uppercase tracking-wide">📷 Optional: Camera</p>
-        <CameraPanel />
-      </div>
+          {/* Extra Instructions */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold text-gold-300 uppercase tracking-wider block">
+              Instrucciones y Tono Estratégico
+            </label>
+            <textarea
+              value={state.extraInstructions}
+              onChange={(e) => onStateChange({ extraInstructions: e.target.value })}
+              placeholder="Ejemplo: Tono seguro pero humilde, estructura STAR, enfocar en métricas..."
+              className="w-full h-28 px-3 py-2 bg-obsidian-900 border border-white/10 hover:border-gold-500/30 focus:border-gold-400 rounded-xl text-white placeholder-gray-500 text-xs focus:outline-none focus:ring-1 focus:ring-gold-500/30 transition-all resize-none leading-relaxed"
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Presets */}
+      {activeTab === 'presets' && (
+        <div className="animate-fadeIn">
+          <PresetManager state={state} onStateChange={onStateChange} />
+        </div>
+      )}
+
+      {/* Tab 4: Camera */}
+      {activeTab === 'camera' && (
+        <div className="animate-fadeIn">
+          <CameraPanel />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useMediaRecorder } from '../hooks/useMediaRecorder';
+import { MicIcon, SquareIcon, XIcon } from './Icons';
 
 interface AudioControlsProps {
   language: string;
@@ -33,9 +34,8 @@ export default function AudioControls({
     if (!isRecording && !isTranscribing && transcript && transcript.trim()) {
       const timeout = setTimeout(() => {
         onTranscriptFinalized?.();
-        // Reset transcript after sending
         resetTranscript();
-      }, 300);
+      }, 350);
       
       return () => clearTimeout(timeout);
     }
@@ -43,8 +43,9 @@ export default function AudioControls({
 
   if (!isSupported) {
     return (
-      <div className="p-3 bg-yellow-600/10 border border-yellow-600/30 rounded-lg text-yellow-300 text-sm font-medium">
-        ⚠️ Audio recording not supported in your browser. Use manual input instead.
+      <div className="p-2.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-amber-300 text-xs font-medium flex items-center gap-2">
+        <span>⚠️</span>
+        <span>Grabación de audio no soportada en este navegador. Utiliza entrada manual de texto.</span>
       </div>
     );
   }
@@ -53,79 +54,106 @@ export default function AudioControls({
     <div className="space-y-2">
       {/* Permission/Error Display */}
       {error && (
-        <div className="p-3 bg-red-600/10 border border-red-600/30 rounded-lg">
-          <p className="text-red-300 font-semibold text-sm">🔐 Microphone Permission Needed</p>
-          <p className="text-red-400/70 text-xs mt-1">
-            Click 🔒 next to the URL and enable microphone access
+        <div className="p-3 bg-red-950/60 border border-red-500/30 rounded-xl flex items-start gap-2.5 text-xs text-red-200">
+          <span className="text-base text-red-400">🔒</span>
+          <div>
+            <p className="font-semibold text-red-300">Permiso de Micrófono Necesario</p>
+            <p className="text-red-300/70 mt-0.5">
+              Haz clic en el candado junto a la URL y permite el acceso al micrófono.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Recording Status / Active Waveform */}
+      {isRecording && (
+        <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-red-950/40 via-amber-950/30 to-obsidian-900 border border-red-500/30 rounded-xl text-xs animate-fadeIn shadow-gold-sm">
+          <div className="flex items-center gap-2">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
+            </span>
+            <span className="text-red-300 font-semibold uppercase tracking-wider text-[11px]">
+              Grabando Audio
+            </span>
+          </div>
+          
+          {/* Audio Wave Visualizer Simulation */}
+          <div className="flex items-center gap-0.5 h-4">
+            {[40, 80, 55, 95, 70, 100, 60, 85, 45, 90].map((h, i) => (
+              <div
+                key={i}
+                className="w-0.5 bg-gradient-to-t from-amber-500 to-red-400 rounded-full animate-pulse"
+                style={{
+                  height: `${h}%`,
+                  animationDuration: `${0.4 + (i % 3) * 0.2}s`,
+                  animationDelay: `${i * 0.05}s`
+                }}
+              />
+            ))}
+          </div>
+
+          <span className="font-mono text-amber-300 font-bold bg-black/40 px-2 py-0.5 rounded border border-amber-500/20">
+            {recordingTime}s / 120s
+          </span>
+        </div>
+      )}
+
+      {/* Transcribing Status */}
+      {isTranscribing && (
+        <div className="flex items-center justify-between px-3 py-2 bg-obsidian-850 border border-amber-500/30 rounded-xl text-xs animate-fadeIn">
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 border-2 border-amber-400 border-t-transparent rounded-full animate-spin" />
+            <span className="text-gold-subtle font-medium">Transcribiendo voz con IA...</span>
+          </div>
+          <span className="text-[10px] text-gray-400 tracking-wider font-mono">WHISPER STT</span>
+        </div>
+      )}
+
+      {/* Transcript Preview */}
+      {transcript && !isRecording && !isTranscribing && (
+        <div className="p-2.5 bg-obsidian-850/90 border border-gold-500/30 rounded-xl text-xs space-y-1">
+          <div className="flex items-center justify-between">
+            <span className="text-gold-400 font-semibold tracking-wide flex items-center gap-1.5 text-[11px]">
+              <span className="w-1.5 h-1.5 rounded-full bg-gold-400"></span>
+              Transcripción Lista
+            </span>
+            <button
+              onClick={resetTranscript}
+              className="text-gray-400 hover:text-red-400 transition-colors p-0.5"
+              title="Borrar transcripción"
+            >
+              <XIcon className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <p className="text-gray-200 leading-relaxed italic line-clamp-2 pl-3 border-l border-gold-500/40">
+            "{transcript}"
           </p>
         </div>
       )}
 
-      {/* Recording Status - Compact */}
-      {isRecording && (
-        <div className="flex items-center gap-1.5 p-1.5 bg-blue-600/10 border border-blue-600/30 rounded text-xs">
-          <div className="flex gap-0.5">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="w-1 h-1 bg-blue-400 rounded-full animate-pulse"
-                style={{ animationDelay: `${i * 0.15}s` }}
-              ></div>
-            ))}
-          </div>
-          <span className="text-blue-300 font-semibold">⏱️ {recordingTime}/120s</span>
-        </div>
-      )}
-
-      {/* Transcribing Status - Compact */}
-      {isTranscribing && (
-        <div className="flex items-center gap-1.5 p-1.5 bg-purple-600/10 border border-purple-600/30 rounded text-xs">
-          <div className="flex gap-0.5">
-            {[0, 1, 2].map((i) => (
-              <div
-                key={i}
-                className="w-1 h-1 bg-purple-400 rounded-full animate-pulse"
-                style={{ animationDelay: `${i * 0.15}s` }}
-              ></div>
-            ))}
-          </div>
-          <span className="text-purple-300 font-semibold">Transcribing...</span>
-        </div>
-      )}
-
-      {/* Transcript Preview - Compact */}
-      {transcript && !isRecording && !isTranscribing && (
-        <div className="p-2 bg-green-600/10 border border-green-600/30 rounded">
-          <p className="text-green-400 text-xs font-semibold mb-1">✓ Transcript</p>
-          <p className="text-gray-200 text-xs leading-relaxed line-clamp-2">{transcript}</p>
-        </div>
-      )}
-
-      {/* Controls - Compact button sizing */}
-      <div className="flex gap-1.5 items-center">
+      {/* Controls */}
+      <div className="flex items-center gap-1.5">
         {!isRecording && !isTranscribing ? (
           <button
             onClick={startRecording}
-            className="flex-1 px-2 md:px-3 py-1.5 bg-gradient-to-r from-green-600 to-green-700 hover:from-green-500 hover:to-green-600 text-white rounded text-xs font-semibold transition-all duration-200 shadow-lg shadow-green-500/20 hover:shadow-green-500/40"
+            className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gradient-to-r from-obsidian-800 to-obsidian-850 hover:from-amber-950/30 hover:to-obsidian-800 border border-amber-500/30 hover:border-amber-400/60 text-gold-300 rounded-xl text-xs font-semibold transition-all duration-200 shadow-sm hover:shadow-gold-sm group"
           >
-            🎤
+            <span className="w-6 h-6 rounded-lg bg-amber-500/10 group-hover:bg-amber-500/20 flex items-center justify-center transition-colors">
+              <MicIcon className="w-3.5 h-3.5 text-gold-400" />
+            </span>
+            <span className="text-gold-subtle font-medium">
+              Grabar Pregunta de Entrevista
+            </span>
           </button>
         ) : (
           <button
             onClick={stopRecording}
             disabled={isTranscribing}
-            className="flex-1 px-2 md:px-3 py-1.5 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 disabled:from-gray-600 disabled:to-gray-700 text-white rounded text-xs font-semibold transition-all duration-200 shadow-lg shadow-red-500/20 hover:shadow-red-500/40 disabled:shadow-none disabled:opacity-50"
+            className="flex-1 flex items-center justify-center gap-2 px-3 py-2 bg-gradient-to-r from-red-600 to-red-700 hover:from-red-500 hover:to-red-600 disabled:from-obsidian-800 disabled:to-obsidian-850 text-white rounded-xl text-xs font-semibold transition-all duration-200 shadow-lg shadow-red-500/25 disabled:shadow-none disabled:opacity-50"
           >
-            ⏹️
-          </button>
-        )}
-        {transcript && !isRecording && !isTranscribing && (
-          <button
-            onClick={resetTranscript}
-            className="px-1.5 md:px-2 py-1.5 bg-gray-700/30 hover:bg-gray-700/50 text-gray-400 hover:text-gray-300 rounded transition-all duration-200 text-xs"
-            title="Clear"
-          >
-            ✕
+            <SquareIcon className="w-3.5 h-3.5" />
+            <span>Detener y Procesar Respuesta</span>
           </button>
         )}
       </div>
