@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useCamera } from '../hooks/useCamera';
+import { useCamera, PHONE_CAMERA_ID } from '../hooks/useCamera';
 import { FILTER_PRESETS } from '../utils/imageUtils';
 import { CameraIcon, RefreshCwIcon } from './Icons';
 
@@ -18,6 +18,7 @@ export default function CameraCapturePage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [zoom, setZoom] = useState(1);
   const [isMirrored, setIsMirrored] = useState(true);
+  const [isFlipped, setIsFlipped] = useState(false);
   const [showGrid, setShowGrid] = useState(false);
   const [panX, setPanX] = useState(0);
   const [panY, setPanY] = useState(0);
@@ -43,14 +44,27 @@ export default function CameraCapturePage() {
     enableCamera,
     disableCamera,
     setSelectedCameraId,
+    phoneAddress,
+    setPhoneAddress,
     error,
   } = useCamera(videoRef);
+
+  const isPhoneSelected = selectedCameraId === PHONE_CAMERA_ID;
 
   useEffect(() => {
     if (videoRef.current && stream) {
       videoRef.current.srcObject = stream;
     }
   }, [stream]);
+
+  // While connected, disabling lets the auto-enable effect below reconnect with the new IP
+  const handlePhoneConnect = () => {
+    if (isEnabled) {
+      disableCamera();
+    } else {
+      enableCamera();
+    }
+  };
 
   // Auto-enable camera on mount
   useEffect(() => {
@@ -65,11 +79,11 @@ export default function CameraCapturePage() {
 
   const getFilterStyle = () => {
     const translatePart = zoom > 1 ? `translate(${panX}px, ${panY}px)` : '';
+    const mirrorPart = isMirrored ? 'scaleX(-1) ' : '';
+    const flipPart = isFlipped ? 'scaleY(-1) ' : '';
     return {
       filter: `brightness(${filters.brightness}%) contrast(${filters.contrast}%) saturate(${filters.saturation}%) hue-rotate(${filters.hue}deg) blur(${filters.blur}px)`,
-      transform: isMirrored
-        ? `scaleX(-1) scale(${zoom}) ${translatePart}`
-        : `scale(${zoom}) ${translatePart}`,
+      transform: `${mirrorPart}${flipPart}scale(${zoom}) ${translatePart}`,
     };
   };
 
@@ -88,11 +102,7 @@ export default function CameraCapturePage() {
       ctx.save();
       ctx.translate(canvas.width / 2, canvas.height / 2);
 
-      if (isMirrored) {
-        ctx.scale(-zoom, zoom);
-      } else {
-        ctx.scale(zoom, zoom);
-      }
+      ctx.scale(isMirrored ? -zoom : zoom, isFlipped ? -zoom : zoom);
 
       ctx.translate(-canvas.width / 2, -canvas.height / 2);
       ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
@@ -258,9 +268,9 @@ export default function CameraCapturePage() {
   }
 
   return (
-    <div className="w-full h-screen bg-obsidian-950 flex flex-col overflow-hidden text-gray-200 font-sans">
+    <div className="w-full h-full bg-obsidian-950 flex flex-col overflow-hidden text-gray-200 font-sans">
       {/* Vision Studio Subheader */}
-      <div className="bg-obsidian-900/90 border-b border-white/[0.08] px-4 py-3 flex items-center justify-between backdrop-blur-md z-10">
+      <div className="bg-obsidian-900/90 border-b border-white/[0.08] px-4 py-3 flex flex-wrap items-center justify-between gap-3 backdrop-blur-md z-10">
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center shadow-gold-sm">
             <CameraIcon className="w-4 h-4 text-gold-400" />
@@ -276,8 +286,28 @@ export default function CameraCapturePage() {
         </div>
 
         {/* Camera Selector */}
-        {cameras.length > 1 && (
-          <div className="flex items-center gap-2">
+        {cameras.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {isPhoneSelected && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handlePhoneConnect();
+                }}
+                className="flex items-center gap-2"
+              >
+                <input
+                  value={phoneAddress}
+                  onChange={(e) => setPhoneAddress(e.target.value)}
+                  placeholder="IP del celular, ej. 192.168.1.50"
+                  inputMode="url"
+                  className="w-52 px-3 py-1.5 bg-obsidian-800 border border-gold-500/20 hover:border-gold-500/40 rounded-xl text-white text-xs font-mono placeholder:font-sans placeholder:text-gray-500 focus:outline-none focus:border-gold-400 transition-colors"
+                />
+                <button type="submit" className="px-3 py-1.5 btn-gold-primary rounded-xl text-xs font-semibold">
+                  Conectar
+                </button>
+              </form>
+            )}
             <select
               value={selectedCameraId}
               onChange={(e) => setSelectedCameraId(e.target.value)}
@@ -294,10 +324,11 @@ export default function CameraCapturePage() {
       </div>
 
       {/* Main Studio Deck */}
-      <div className="flex-1 flex flex-col lg:flex-row gap-4 p-3 sm:p-5 overflow-hidden">
+      <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-4 p-3 sm:p-5 overflow-y-auto lg:overflow-hidden">
         {/* Left: Viewfinder Display */}
-        <div className="flex-1 flex flex-col gap-3 min-w-0">
-          <div className="flex-1 rounded-2xl overflow-hidden bg-obsidian-900 border border-gold-500/30 shadow-2xl relative flex items-center justify-center group">
+        <div className="flex-1 flex flex-col gap-3 min-w-0 lg:min-h-0">
+          {/* Desktop: the video shrinks so the toolbar always fits. Phones: fixed height and the page scrolls */}
+          <div className="flex-none h-[45vh] lg:flex-1 lg:h-auto min-h-[200px] rounded-2xl overflow-hidden bg-obsidian-900 border border-gold-500/30 shadow-2xl relative flex items-center justify-center group">
             {isEnabled && stream ? (
               <>
                 <video
@@ -342,6 +373,13 @@ export default function CameraCapturePage() {
                   <div className="absolute inset-0 bg-white/40 animate-pulse pointer-events-none" />
                 )}
               </>
+            ) : isPhoneSelected ? (
+              <div className="max-w-sm p-5 text-xs text-gray-400 space-y-2">
+                <p className="text-sm font-semibold text-gold-300">Conecta tu celular por Wi-Fi</p>
+                <p>1. Abre DroidCam en el celular, en la misma red Wi-Fi que este PC.</p>
+                <p>2. Escribe arriba la IP que muestra la app y pulsa Conectar.</p>
+                <p>3. Cierra DroidCam Client en el PC: el celular solo admite una conexión a la vez.</p>
+              </div>
             ) : (
               <div className="flex flex-col items-center justify-center text-gray-500">
                 <RefreshCwIcon className="w-8 h-8 text-gold-400 animate-spin mb-2" />
@@ -351,11 +389,11 @@ export default function CameraCapturePage() {
           </div>
 
           {/* Quick Toolbar under Viewfinder */}
-          <div className="flex items-center gap-2">
+          <div className="flex-shrink-0 flex flex-wrap items-center gap-2">
             <button
               onClick={handleCapture}
               disabled={!isEnabled || isCapturing}
-              className="flex-1 btn-gold-primary py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2"
+              className="basis-full sm:basis-auto sm:flex-1 btn-gold-primary py-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2"
             >
               <CameraIcon className="w-4 h-4" />
               <span>{isCapturing ? 'Procesando...' : 'Capturar Imagen HD'}</span>
@@ -363,15 +401,27 @@ export default function CameraCapturePage() {
 
             <button
               onClick={() => setIsMirrored(!isMirrored)}
-              className="px-3.5 py-3 bg-obsidian-850 hover:bg-obsidian-800 text-gold-300 border border-white/10 hover:border-gold-500/30 rounded-xl transition-all text-xs font-semibold flex items-center gap-1.5"
+              className="flex-1 sm:flex-none px-3.5 py-3 bg-obsidian-850 hover:bg-obsidian-800 text-gold-300 border border-white/10 hover:border-gold-500/30 rounded-xl transition-all text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap"
               title="Espejo horizontal"
             >
               <span>{isMirrored ? '🪞 Modo Espejo' : '📷 Normal'}</span>
             </button>
 
             <button
+              onClick={() => setIsFlipped(!isFlipped)}
+              className={`flex-1 sm:flex-none px-3.5 py-3 rounded-xl border text-xs font-semibold whitespace-nowrap transition-all ${
+                isFlipped
+                  ? 'bg-gold-500/20 border-gold-400 text-gold-200'
+                  : 'bg-obsidian-850 border-white/10 text-gray-400 hover:text-white'
+              }`}
+              title="Voltear la imagen de arriba a abajo (cámara de cabeza)"
+            >
+              ↕ Invertir
+            </button>
+
+            <button
               onClick={() => setShowGrid(!showGrid)}
-              className={`px-3.5 py-3 rounded-xl border text-xs font-semibold transition-all ${
+              className={`flex-1 sm:flex-none px-3.5 py-3 rounded-xl border text-xs font-semibold whitespace-nowrap transition-all ${
                 showGrid
                   ? 'bg-gold-500/20 border-gold-400 text-gold-200'
                   : 'bg-obsidian-850 border-white/10 text-gray-400 hover:text-white'

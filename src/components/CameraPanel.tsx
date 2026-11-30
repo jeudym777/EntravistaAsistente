@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useCamera } from '../hooks/useCamera';
+import { useCamera, PHONE_CAMERA_ID } from '../hooks/useCamera';
 import { CameraIcon } from './Icons';
 
 export default function CameraPanel() {
@@ -17,6 +17,8 @@ export default function CameraPanel() {
     captureSnapshot,
     downloadSnapshot,
     setSelectedCameraId,
+    phoneAddress,
+    setPhoneAddress,
     error,
   } = useCamera(videoRef);
 
@@ -76,6 +78,16 @@ export default function CameraPanel() {
               </option>
             ))}
           </select>
+          {selectedCameraId === PHONE_CAMERA_ID && (
+            <input
+              value={phoneAddress}
+              onChange={(e) => setPhoneAddress(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && enableCamera()}
+              placeholder="IP del celular (DroidCam), ej. 192.168.1.50"
+              inputMode="url"
+              className="mt-1.5 w-full px-3 py-2 bg-obsidian-900 border border-gold-500/20 hover:border-gold-500/40 rounded-xl text-white text-xs font-mono placeholder:font-sans placeholder:text-gray-500 focus:outline-none focus:border-gold-400 transition-colors"
+            />
+          )}
         </div>
       )}
 
