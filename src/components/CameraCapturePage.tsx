@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useCamera, PHONE_CAMERA_ID } from '../hooks/useCamera';
+import { useCamera, PHONE_CAMERA_ID, PHONE_QR_ID } from '../hooks/useCamera';
 import { FILTER_PRESETS } from '../utils/imageUtils';
 import { CameraIcon, RefreshCwIcon } from './Icons';
 
@@ -46,10 +46,21 @@ export default function CameraCapturePage() {
     setSelectedCameraId,
     phoneAddress,
     setPhoneAddress,
+    phoneQrLinks,
     error,
   } = useCamera(videoRef);
 
   const isPhoneSelected = selectedCameraId === PHONE_CAMERA_ID;
+  const isPhoneQrSelected = selectedCameraId === PHONE_QR_ID;
+  // The PC may have several network addresses: one QR each, the first is the likeliest
+  const [qrIndex, setQrIndex] = useState(0);
+  const qrLink = phoneQrLinks?.[Math.min(qrIndex, phoneQrLinks.length - 1)];
+
+  // A webcam faces you, so it's mirrored by default; a phone's back camera shows text as-is
+  const handleCameraChange = (cameraId: string) => {
+    setSelectedCameraId(cameraId);
+    setIsMirrored(cameraId !== PHONE_QR_ID && cameraId !== PHONE_CAMERA_ID);
+  };
 
   useEffect(() => {
     if (videoRef.current && stream) {
@@ -308,9 +319,17 @@ export default function CameraCapturePage() {
                 </button>
               </form>
             )}
+            {isPhoneQrSelected && (
+              <button
+                onClick={handlePhoneConnect}
+                className="px-3 py-1.5 bg-obsidian-800 border border-gold-500/30 hover:border-gold-400 text-gold-300 rounded-xl text-xs font-semibold transition-colors"
+              >
+                Nuevo código QR
+              </button>
+            )}
             <select
               value={selectedCameraId}
-              onChange={(e) => setSelectedCameraId(e.target.value)}
+              onChange={(e) => handleCameraChange(e.target.value)}
               className="px-3 py-1.5 bg-obsidian-800 border border-gold-500/20 hover:border-gold-500/40 rounded-xl text-white text-xs focus:outline-none focus:border-gold-400 transition-colors"
             >
               {cameras.map((camera) => (
@@ -373,6 +392,59 @@ export default function CameraCapturePage() {
                   <div className="absolute inset-0 bg-white/40 animate-pulse pointer-events-none" />
                 )}
               </>
+            ) : isPhoneQrSelected ? (
+              // m-auto (not items-center) keeps the top reachable when the content is taller than the box
+              <div className="w-full h-full overflow-y-auto p-4 sm:p-6 flex">
+                {qrLink && phoneQrLinks ? (
+                  <div className="m-auto flex flex-col lg:flex-row items-center gap-5 max-w-2xl">
+                    <div className="bg-white p-2.5 rounded-2xl shadow-gold-sm flex-shrink-0">
+                      <img src={qrLink.qr} alt="Código QR para conectar el celular" className="w-40 h-40 sm:w-52 sm:h-52" />
+                    </div>
+                    <div className="text-xs text-gray-400 space-y-2">
+                      <p className="text-sm font-semibold text-gold-300">Escanea con la cámara del celular</p>
+                      <p>1. Conecta el celular a la misma Wi-Fi que este PC.</p>
+                      <p>2. Escanea el código y abre el enlace.</p>
+                      <p>
+                        3. Si dice "La conexión no es privada", toca <span className="text-gray-200">Configuración avanzada → Continuar</span>.
+                        Es tu propio PC y solo pasa la primera vez.
+                      </p>
+                      <p>4. Permite el uso de la cámara: el video aparecerá aquí.</p>
+                      <p className="font-mono text-[10px] text-gray-500 break-all">{qrLink.url}</p>
+                      {phoneQrLinks.length > 1 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span>¿No abre? Prueba otra red del PC:</span>
+                          {phoneQrLinks.map((link, index) => (
+                            <button
+                              key={link.url}
+                              onClick={() => setQrIndex(index)}
+                              className={`px-2 py-0.5 rounded-lg border font-mono text-[10px] ${
+                                link === qrLink ? 'border-gold-400 text-gold-200' : 'border-white/10 text-gray-400 hover:text-white'
+                              }`}
+                            >
+                              {new URL(link.url).hostname}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <p className="text-gray-500">
+                        Si el celular no logra abrir la página, permite "Node.js" en el Firewall de Windows (redes privadas).
+                      </p>
+                    </div>
+                  </div>
+                ) : error ? (
+                  <div className="m-auto text-center text-xs text-gray-400 space-y-3">
+                    <p>No hay conexión con el celular.</p>
+                    <button onClick={handlePhoneConnect} className="px-4 py-2 btn-gold-primary rounded-xl text-xs font-semibold">
+                      Nuevo código QR
+                    </button>
+                  </div>
+                ) : (
+                  <div className="m-auto flex flex-col items-center text-gray-500">
+                    <RefreshCwIcon className="w-8 h-8 text-gold-400 animate-spin mb-2" />
+                    <p className="text-xs text-gold-300">Generando código QR...</p>
+                  </div>
+                )}
+              </div>
             ) : isPhoneSelected ? (
               <div className="max-w-sm p-5 text-xs text-gray-400 space-y-2">
                 <p className="text-sm font-semibold text-gold-300">Conecta tu celular por Wi-Fi</p>

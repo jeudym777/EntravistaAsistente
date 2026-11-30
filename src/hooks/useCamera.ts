@@ -1,14 +1,20 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { openPhoneCamera, type PhoneCameraConnection } from '../utils/phoneCamera';
+import { createPhoneLink, cancelPhoneLink, waitForPhoneCamera, type PhoneQrLink } from '../utils/phoneLink';
 
 export interface CameraDevice {
   deviceId: string;
   label: string;
 }
 
-// Pseudo-device listed with the webcams: streams the phone's own camera server over Wi-Fi
+// Pseudo-devices listed with the webcams. QR: the phone's browser sends its camera over WebRTC.
+// IP: streams the DroidCam app's own camera server over Wi-Fi.
+export const PHONE_QR_ID = 'phone-qr';
 export const PHONE_CAMERA_ID = 'phone-ip';
-const PHONE_CAMERA_OPTION: CameraDevice = { deviceId: PHONE_CAMERA_ID, label: '📱 Celular por Wi-Fi (IP)' };
+const PHONE_OPTIONS: CameraDevice[] = [
+  { deviceId: PHONE_QR_ID, label: '📱 Celular con código QR (sin apps)' },
+  { deviceId: PHONE_CAMERA_ID, label: '📱 Celular con DroidCam (IP)' },
+];
 const PHONE_ADDRESS_KEY = 'phone-camera-address';
 
 function loadPhoneAddress(): string {
@@ -110,6 +116,8 @@ export function useCamera(externalVideoRef?: React.MutableRefObject<HTMLVideoEle
   // Read through a ref so typing the IP doesn't recreate enableCamera (which would reconnect)
   const phoneAddressRef = useRef(phoneAddress);
   const phoneConnectionRef = useRef<PhoneCameraConnection | null>(null);
+  // QR codes to show while waiting for the phone to scan one (one per PC network address)
+  const [phoneQrLinks, setPhoneQrLinks] = useState<PhoneQrLink[] | null>(null);
 
   const setPhoneAddress = useCallback((address: string) => {
     phoneAddressRef.current = address;
@@ -132,7 +140,7 @@ export function useCamera(externalVideoRef?: React.MutableRefObject<HTMLVideoEle
           label: device.label || `Camera ${device.deviceId.slice(0, 5)}`,
         }));
       
-      const options = [...videoDevices, PHONE_CAMERA_OPTION];
+      const options = [...videoDevices, ...PHONE_OPTIONS];
       camerasRef.current = options;
       setCameras(options);
       if (!selectedCameraId) {
@@ -163,6 +171,45 @@ export function useCamera(externalVideoRef?: React.MutableRefObject<HTMLVideoEle
     const isStale = () => requestId !== requestIdRef.current;
     setError(null);
 
+    const showPhoneConnection = (connection: PhoneCameraConnection) => {
+      phoneConnectionRef.current = connection;
+      setStream(connection.stream);
+      setIsEnabled(true);
+      if (videoRef.current) {
+        videoRef.current.srcObject = connection.stream;
+      }
+    };
+
+    if (selectedCameraId === PHONE_QR_ID) {
+      // A new code replaces any phone link that is still open
+      phoneConnectionRef.current?.stop();
+      phoneConnectionRef.current = null;
+      setPhoneQrLinks(null);
+      try {
+        const session = await createPhoneLink();
+        if (isStale()) {
+          cancelPhoneLink(session.id);
+          return;
+        }
+        setPhoneQrLinks(session.links);
+
+        let connection: PhoneCameraConnection | null = null;
+        connection = await waitForPhoneCamera(session.id, isStale, (reason) => {
+          // Report only for the link still on screen, not one already replaced
+          if (connection && phoneConnectionRef.current === connection) setError(reason);
+        });
+        if (!connection) return; // Cancelled: another camera or a new code was requested
+        setPhoneQrLinks(null);
+        showPhoneConnection(connection);
+      } catch (err) {
+        if (isStale()) return;
+        setPhoneQrLinks(null);
+        setError(err instanceof Error ? err.message : 'No se pudo conectar con el celular');
+        setIsEnabled(false);
+      }
+      return;
+    }
+
     if (selectedCameraId === PHONE_CAMERA_ID) {
       const address = phoneAddressRef.current.trim();
       if (!address) {
@@ -187,12 +234,7 @@ export function useCamera(externalVideoRef?: React.MutableRefObject<HTMLVideoEle
           connection.stop();
           return;
         }
-        phoneConnectionRef.current = connection;
-        setStream(connection.stream);
-        setIsEnabled(true);
-        if (videoRef.current) {
-          videoRef.current.srcObject = connection.stream;
-        }
+        showPhoneConnection(connection);
       } catch (err) {
         if (isStale()) return;
         setError(err instanceof Error ? err.message : 'No se pudo conectar al celular');
@@ -262,6 +304,7 @@ export function useCamera(externalVideoRef?: React.MutableRefObject<HTMLVideoEle
 
   const disableCamera = useCallback(() => {
     requestIdRef.current++;
+    setPhoneQrLinks(null);
     // Only close the phone link this stream came from: stale callers hold an older (null) stream
     if (stream && phoneConnectionRef.current?.stream === stream) {
       phoneConnectionRef.current.stop();
@@ -275,7 +318,19 @@ export function useCamera(externalVideoRef?: React.MutableRefObject<HTMLVideoEle
     }
   }, [stream]);
 
-  const captureSnapshot = useCallback((zoom: number = 1): string | null => {
+  // On unmount: stop waiting for a QR scan and close any phone link still open
+  useEffect(() => {
+    // The latest values are wanted here, so keep the ref objects rather than their contents
+    const requestIds = requestIdRef;
+    const phoneConnection = phoneConnectionRef;
+    return () => {
+      requestIds.current++;
+      phoneConnection.current?.stop();
+      phoneConnection.current = null;
+    };
+  }, []);
+
+  const captureSnapshot = useCallback((zoom: number = 1, mirror: boolean = true): string | null => {
     try {
       if (!videoRef.current) {
         console.error('Video ref not available');
@@ -300,7 +355,7 @@ export function useCamera(externalVideoRef?: React.MutableRefObject<HTMLVideoEle
       // Apply flip and zoom centered on canvas
       ctx.save();
       ctx.translate(canvas.width / 2, canvas.height / 2);
-      ctx.scale(-zoom, zoom);
+      ctx.scale(mirror ? -zoom : zoom, zoom);
       ctx.translate(-canvas.width / 2, -canvas.height / 2);
       ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
       ctx.restore();
@@ -347,6 +402,7 @@ export function useCamera(externalVideoRef?: React.MutableRefObject<HTMLVideoEle
     setSelectedCameraId,
     phoneAddress,
     setPhoneAddress,
+    phoneQrLinks,
     error,
   };
 }

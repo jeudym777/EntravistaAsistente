@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0d">
+  <title>Aurum · Cámara del celular</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px;
+      background: #0b0b0d;
+      color: #e5e5e5;
+      font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    h1 { margin: 0; font-size: 17px; color: #e8c66a; }
+    .preview {
+      position: relative;
+      flex: 1;
+      min-height: 240px;
+      border: 1px solid rgba(232, 198, 106, 0.35);
+      border-radius: 16px;
+      overflow: hidden;
+      background: #000;
+    }
+    video { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
+    video.front { transform: scaleX(-1); }
+    #status {
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: #17171b;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    #status.ok { color: #6ee7b7; border-color: rgba(110, 231, 183, 0.35); }
+    #status.error { color: #fca5a5; border-color: rgba(252, 165, 165, 0.35); }
+    .actions { display: flex; gap: 8px; }
+    button {
+      flex: 1;
+      padding: 14px 12px;
+      border-radius: 12px;
+      border: 1px solid rgba(232, 198, 106, 0.35);
+      background: #17171b;
+      color: #e8c66a;
+      font: inherit;
+      font-weight: 600;
+    }
+    button:disabled { opacity: 0.4; }
+    button.primary { flex: none; background: #e8c66a; color: #17171b; border-color: #e8c66a; }
+    .side { display: flex; flex-direction: column; gap: 12px; }
+    .hint { margin: 0; font-size: 13px; color: #8a8a93; }
+    #rotate-hint { color: #e8c66a; }
+    /* Phone held sideways: video on the left, controls on the right */
+    @media (orientation: landscape) {
+      body { flex-direction: row; padding: 10px; }
+      .preview { min-height: 0; }
+      .side { width: 38%; max-width: 340px; overflow-y: auto; }
+      h1 { font-size: 15px; }
+      #status { padding: 8px 10px; font-size: 14px; }
+      button { padding: 10px; }
+      #rotate-hint { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="preview"><video id="preview" autoplay playsinline muted></video></div>
+  <div class="side">
+    <h1>Aurum · Cámara del celular</h1>
+    <div id="status">Iniciando…</div>
+    <button id="landscape" class="primary">↔ Horizontal</button>
+    <p id="rotate-hint" class="hint">Para capturar mejor, usa el celular en horizontal: toca "↔ Horizontal" o gira el celular.</p>
+    <div class="actions">
+      <button id="switch" disabled>🔄 Cambiar cámara</button>
+      <button id="stop" disabled>⏹ Detener</button>
+    </div>
+    <p class="hint">Mantén esta página abierta y la pantalla encendida mientras uses la cámara en el PC.</p>
+  </div>
+
+  <script>
+    const sessionId = new URLSearchParams(location.search).get('s');
+    const statusEl = document.getElementById('status');
+    const previewEl = document.getElementById('preview');
+    const switchBtn = document.getElementById('switch');
+    const stopBtn = document.getElementById('stop');
+    const landscapeBtn = document.getElementById('landscape');
+    const rotateHint = document.getElementById('rotate-hint');
+
+    let facingMode = 'environment';
+    let stream = null;
+    let pc = null;
+    let sender = null;
+    let stopped = false;
+
+    const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    function setStatus(text, tone) {
+      statusEl.textContent = text;
+      statusEl.className = tone || '';
+    }
+
+    function api(path, options) {
+      return fetch('/api/' + encodeURIComponent(sessionId) + path, Object.assign({ cache: 'no-store' }, options));
+    }
+
+    // Sends the whole offer in one message once every local address is known (no trickle ICE)
+    function waitForIce(peer) {
+      return new Promise((resolve) => {
+        if (peer.iceGatheringState === 'complete') return resolve();
+        const check = () => {
+          if (peer.iceGatheringState === 'complete') {
+            peer.removeEventListener('icegatheringstatechange', check);
+            resolve();
+          }
+        };
+        peer.addEventListener('icegatheringstatechange', check);
+        setTimeout(resolve, 3000);
+      });
+    }
+
+    async function openCamera() {
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: facingMode }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      });
+      // Keep text and details sharp: lower the frame rate before the resolution
+      media.getVideoTracks()[0].contentHint = 'detail';
+      previewEl.srcObject = media;
+      previewEl.classList.toggle('front', facingMode === 'user');
+      return media;
+    }
+
+    async function keepScreenOn() {
+      try {
+        if ('wakeLock' in navigator && !stopped) await navigator.wakeLock.request('screen');
+      } catch {
+        // Not supported or not allowed: the hint text asks the user to keep the screen on
+      }
+    }
+
+    async function raiseBitrate() {
+      try {
+        const params = sender.getParameters();
+        if (!params.encodings || params.encodings.length === 0) params.encodings = [{}];
+        params.encodings[0].maxBitrate = 6000000;
+        await sender.setParameters(params);
+      } catch {
+        // Keep the browser's default bitrate
+      }
+    }
+
+    function onConnectionChange() {
+      const state = pc.connectionState;
+      if (state === 'connected') setStatus('Transmitiendo al PC ✓', 'ok');
+      else if (state === 'disconnected') setStatus('Conexión inestable, reintentando…');
+      else if (state === 'failed') setStatus('Se perdió la conexión. En el PC pulsa "Nuevo código QR" y escanéalo otra vez.', 'error');
+    }
+
+    async function start() {
+      if (!sessionId) return setStatus('Falta el código. Escanea el QR que muestra el PC.', 'error');
+      if (!navigator.mediaDevices || !window.RTCPeerConnection) {
+        return setStatus('Este navegador no permite usar la cámara aquí. Prueba con Chrome o Safari.', 'error');
+      }
+
+      const check = await api('');
+      if (!check.ok) return setStatus(await check.text(), 'error');
+
+      setStatus('Pidiendo permiso para usar la cámara…');
+      try {
+        stream = await openCamera();
+      } catch (err) {
+        return setStatus('No se pudo abrir la cámara (' + err.message + '). Permite el acceso y recarga la página.', 'error');
+      }
+      keepScreenOn();
+
+      pc = new RTCPeerConnection({ iceServers: [] });
+      sender = pc.addTrack(stream.getVideoTracks()[0], stream);
+      pc.addEventListener('connectionstatechange', onConnectionChange);
+      await pc.setLocalDescription(await pc.createOffer());
+      await waitForIce(pc);
+
+      setStatus('Conectando con el PC…');
+      const sent = await api('/offer', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sdp: pc.localDescription.sdp }),
+      });
+      if (!sent.ok) return setStatus(await sent.text(), 'error');
+
+      switchBtn.disabled = false;
+      stopBtn.disabled = false;
+
+      for (let i = 0; i < 60 && !stopped; i++) {
+        const reply = await api('/answer');
+        if (reply.status === 200) {
+          const { sdp } = await reply.json();
+          await pc.setRemoteDescription({ type: 'answer', sdp });
+          raiseBitrate();
+          return;
+        }
+        if (reply.status === 404) return setStatus('El PC canceló la conexión. Escanea un código QR nuevo.', 'error');
+        await sleep(1000);
+      }
+      if (!stopped) setStatus('El PC no respondió. Revisa que la app siga abierta en el PC.', 'error');
+    }
+
+    switchBtn.addEventListener('click', async () => {
+      if (!stream) return;
+      switchBtn.disabled = true;
+      // Many phones can't open two cameras at once: release the current one first
+      stream.getTracks().forEach((track) => track.stop());
+      facingMode = facingMode === 'environment' ? 'user' : 'environment';
+      try {
+        stream = await openCamera();
+      } catch {
+        facingMode = facingMode === 'environment' ? 'user' : 'environment';
+        stream = await openCamera();
+      }
+      if (sender) await sender.replaceTrack(stream.getVideoTracks()[0]);
+      switchBtn.disabled = false;
+    });
+
+    stopBtn.addEventListener('click', () => {
+      stopped = true;
+      if (pc) pc.close();
+      if (stream) stream.getTracks().forEach((track) => track.stop());
+      previewEl.srcObject = null;
+      switchBtn.disabled = true;
+      stopBtn.disabled = true;
+      setStatus('Cámara detenida. Para volver a conectar, escanea un código QR nuevo.');
+    });
+
+    // The camera follows the screen orientation, so locking the screen sideways makes the video
+    // landscape. Android only allows the lock in fullscreen; iPhone doesn't allow it at all.
+    function isLandscapeLocked() {
+      return !!document.fullscreenElement;
+    }
+
+    function updateLandscapeButton() {
+      landscapeBtn.textContent = isLandscapeLocked() ? '↕ Salir de horizontal' : '↔ Horizontal';
+    }
+
+    landscapeBtn.addEventListener('click', async () => {
+      if (isLandscapeLocked()) {
+        try {
+          screen.orientation.unlock();
+        } catch {
+          // Already unlocked
+        }
+        await document.exitFullscreen().catch(() => {});
+        return;
+      }
+      try {
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        await screen.orientation.lock('landscape');
+      } catch {
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+        rotateHint.textContent =
+          'Este celular no deja girar la pantalla desde la página. Quita el bloqueo de rotación y gira el celular a horizontal.';
+      }
+    });
+
+    document.addEventListener('fullscreenchange', updateLandscapeButton);
+
+    if (!document.documentElement.requestFullscreen || !(screen.orientation && screen.orientation.lock)) {
+      landscapeBtn.hidden = true;
+      rotateHint.textContent = 'Para capturar mejor, quita el bloqueo de rotación y gira el celular a horizontal.';
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') keepScreenOn();
+    });
+
+    start().catch((err) => setStatus('Error: ' + err.message, 'error'));
+  </script>
+</body>
+</html>

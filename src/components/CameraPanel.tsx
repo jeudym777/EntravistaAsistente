@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useCamera, PHONE_CAMERA_ID } from '../hooks/useCamera';
+import { useCamera, PHONE_CAMERA_ID, PHONE_QR_ID } from '../hooks/useCamera';
 import { CameraIcon } from './Icons';
 
 export default function CameraPanel() {
@@ -19,8 +19,13 @@ export default function CameraPanel() {
     setSelectedCameraId,
     phoneAddress,
     setPhoneAddress,
+    phoneQrLinks,
     error,
   } = useCamera(videoRef);
+
+  // A phone's back camera shows text as-is; only a webcam facing you is mirrored
+  const isPhone = selectedCameraId === PHONE_QR_ID || selectedCameraId === PHONE_CAMERA_ID;
+  const qrLink = selectedCameraId === PHONE_QR_ID && !isEnabled ? phoneQrLinks?.[0] : undefined;
 
   useEffect(() => {
     if (videoRef.current && stream) {
@@ -38,7 +43,7 @@ export default function CameraPanel() {
 
   const handleCapture = () => {
     try {
-      const snapshotUrl = captureSnapshot(zoom);
+      const snapshotUrl = captureSnapshot(zoom, !isPhone);
       if (snapshotUrl) {
         downloadSnapshot(snapshotUrl);
       } else {
@@ -69,7 +74,11 @@ export default function CameraPanel() {
           </label>
           <select
             value={selectedCameraId}
-            onChange={(e) => setSelectedCameraId(e.target.value)}
+            onChange={(e) => {
+              // Cancels a QR code still waiting for the phone
+              disableCamera();
+              setSelectedCameraId(e.target.value);
+            }}
             className="w-full px-3 py-2 bg-obsidian-900 border border-gold-500/20 hover:border-gold-500/40 rounded-xl text-white text-xs focus:outline-none focus:border-gold-400 transition-colors"
           >
             {cameras.map((camera) => (
@@ -92,15 +101,28 @@ export default function CameraPanel() {
       )}
 
       {/* Video Preview */}
-      <div className="rounded-xl overflow-hidden bg-obsidian-950 border border-gold-500/30 h-28 relative flex items-center justify-center shadow-lg group">
-        {isEnabled && stream ? (
+      <div
+        className={`rounded-xl overflow-hidden bg-obsidian-950 border border-gold-500/30 relative flex items-center justify-center shadow-lg group ${
+          qrLink ? 'py-3' : 'h-28'
+        }`}
+      >
+        {qrLink ? (
+          <div className="flex flex-col items-center gap-2 px-3 text-center">
+            <div className="bg-white p-1.5 rounded-xl">
+              <img src={qrLink.qr} alt="Código QR para conectar el celular" className="w-36 h-36" />
+            </div>
+            <span className="text-[11px] text-gray-400">
+              Escanéalo con el celular (misma Wi-Fi). Si avisa "conexión no privada", toca Avanzado → Continuar.
+            </span>
+          </div>
+        ) : isEnabled && stream ? (
           <>
             <video
               ref={videoRef}
               autoPlay
               playsInline
               className="w-full h-full object-cover"
-              style={{ transform: `scaleX(-1) scale(${zoom})` }}
+              style={{ transform: `${isPhone ? '' : 'scaleX(-1) '}scale(${zoom})` }}
             />
             {/* Viewfinder gold corners */}
             <div className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-gold-400 pointer-events-none" />
